@@ -132,7 +132,7 @@ def plot_mass_linear(out, m_true, m_pred, tag, base, ranges=None, figsize=(6, 6)
     return mae
 
 
-def plot_signal_pred_1d(out, m_true, m_pred, tag, figsize=(9, 6.5)):
+def plot_signal_pred_1d(out, m_true, m_pred, tag, figsize=(9, 6.5), legend_fontsize=None, headroom=1.0):
     """Signal (H->AA) has DISCRETE true A masses. Instead of a 2D scatter, draw the
     predicted-mass 1D distribution, one normalized histogram per true mass point,
     distinguished by legend. Dotted vertical line marks each true mass."""
@@ -160,7 +160,9 @@ def plot_signal_pred_1d(out, m_true, m_pred, tag, figsize=(9, 6.5)):
                  label=f"true ~{nominal:.2g} GeV (n={int(sel.sum())}, med={med:.2f})")
         plt.axvline(nominal, color=col, ls=":", lw=1.0, alpha=0.6)
     plt.xlabel("predicted $m_A$ [GeV]"); plt.ylabel("a.u.")
-    plt.grid(True, alpha=0.3); plt.legend()
+    if headroom > 1.0:   # extra space above the curves for a large legend
+        plt.ylim(0.0, plt.ylim()[1] * headroom)
+    plt.grid(True, alpha=0.3); plt.legend(loc="upper right", fontsize=legend_fontsize)
     plt.tight_layout(); cms_label(); plt.savefig(os.path.join(out, "mass_pred_dist_signal" + PLOT_EXT)); plt.close()
 
 
@@ -179,7 +181,7 @@ def plot_score_dist(out, score, gun, haa, bkg):
     plt.tight_layout(); cms_label(); plt.savefig(os.path.join(out, "score_distribution_3class" + PLOT_EXT)); plt.close()
 
 
-def plot_roc(out, score, gun, haa, bkg, scales=("log", "linear"), figsize=(6.5, 6)):
+def plot_roc(out, score, gun, haa, bkg, scales=("log", "linear"), figsize=(6.5, 6), legend_fontsize=None):
     curves = {}
     for name, sig in [("particle gun (heavy)", gun), ("signal (H→AA)", haa)]:
         y = np.concatenate([np.ones(int(sig.sum())), np.zeros(int(bkg.sum()))])
@@ -196,7 +198,7 @@ def plot_roc(out, score, gun, haa, bkg, scales=("log", "linear"), figsize=(6.5, 
             plt.xlim(0, 1)
         plt.ylim(0, 1.02)
         plt.xlabel("background fake rate (FPR)"); plt.ylabel("signal efficiency (TPR)")
-        plt.grid(True, alpha=0.3, which="both"); plt.legend(loc="lower right")
+        plt.grid(True, alpha=0.3, which="both"); plt.legend(loc="lower right", fontsize=legend_fontsize)
         plt.tight_layout(); cms_label(); plt.savefig(os.path.join(out, fname + PLOT_EXT)); plt.close()
     return {k: float(v[2]) for k, v in curves.items()}
 

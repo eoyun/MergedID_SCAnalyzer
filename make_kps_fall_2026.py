@@ -25,6 +25,9 @@ EVAL = "/eos/user/y/yeo/4l/runs/gunheavy_v1_eval"
 OUT = "/eos/user/y/yeo/4l/KPS_fall_2026"
 FIGSIZE = (12, 6)       # width : height = 2 : 1
 HMASS = 2000.0
+LEGEND_FS_ROC = 24      # large legends for the poster
+LEGEND_FS_MASS = 20
+MASS_HEADROOM = 1.75    # y-range headroom so the 5-entry legend sits above the curves
 
 
 def make(run):
@@ -50,8 +53,10 @@ def make(run):
         E.plot_mass_linear(out, a_mass[gun], m_pred[gun], run, "mass_pred_vs_true_linear_gun",
                            ranges=[("_0to55", [0.0, 55.0])], figsize=FIGSIZE)
         E.plot_9curve(out, pt, score, gun, haa2k, bkg, run, figsize=FIGSIZE, legend_right=True)
-        E.plot_signal_pred_1d(out, a_mass[haa2k], m_pred[haa2k], run, figsize=FIGSIZE)
-        E.plot_roc(out, score, gun, haa2k, bkg, scales=("log", "linear"), figsize=FIGSIZE)
+        E.plot_signal_pred_1d(out, a_mass[haa2k], m_pred[haa2k], run, figsize=FIGSIZE,
+                              legend_fontsize=LEGEND_FS_MASS, headroom=MASS_HEADROOM)
+        E.plot_roc(out, score, gun, haa2k, bkg, scales=("log", "linear"), figsize=FIGSIZE,
+                   legend_fontsize=LEGEND_FS_ROC)
         for base in ("eff_fake_9curve_20GeV", "mass_pred_dist_signal", "roc_linear", "roc_log"):
             os.replace(os.path.join(out, base + ext), os.path.join(out, f"{base}_H2000{ext}"))
     print(f"[ok] {run}: gun={int(gun.sum())} haa(H2000)={int(haa2k.sum())} bkg={int(bkg.sum())} -> {out}",
