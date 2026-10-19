@@ -86,8 +86,8 @@ def _eff_vs_et(pt, sel_mask, passed):
     return np.asarray(x), np.asarray(y), np.asarray(ye), np.asarray(xe)
 
 
-def plot_9curve(out, pt, score, gun, haa, bkg, tag):
-    plt.figure(figsize=(9, 8))
+def plot_9curve(out, pt, score, gun, haa, bkg, tag, figsize=(9, 8), legend_right=False):
+    plt.figure(figsize=figsize)
     for wp, color in WPS:
         thr = np.quantile(score[bkg], 1.0 - wp / 100.0)   # global WP threshold from bkg
         passed = score >= thr
@@ -103,20 +103,23 @@ def plot_9curve(out, pt, score, gun, haa, bkg, tag):
     plt.xlabel("reco SC $E_T$ [GeV]"); plt.ylabel("efficiency / fake-rate")
     cms_label(ax)
     plt.grid(True, alpha=0.3)
-    plt.legend(ncol=3, loc="upper center", bbox_to_anchor=(0.5, -0.13), frameon=False)
+    if legend_right:   # wide figures: one column outside the axes on the right
+        plt.legend(ncol=1, loc="center left", bbox_to_anchor=(1.01, 0.5), frameon=False)
+    else:
+        plt.legend(ncol=3, loc="upper center", bbox_to_anchor=(0.5, -0.13), frameon=False)
     plt.tight_layout(); plt.savefig(os.path.join(out, "eff_fake_9curve_20GeV" + PLOT_EXT)); plt.close()
 
 
-def plot_mass_linear(out, m_true, m_pred, tag, base):
+def plot_mass_linear(out, m_true, m_pred, tag, base, ranges=None, figsize=(6, 6)):
     """Linear pred-vs-true at full range [0,60] plus zoom-ins [0,10] and [0,5].
     Files: <base>.png (full), <base>_0to10.png, <base>_0to5.png. No clipping — points
     outside a range are dropped so each zoom is a true zoom (no edge pile-up)."""
     fin = np.isfinite(m_true) & np.isfinite(m_pred) & (m_true > 0)
     m_true, m_pred = m_true[fin], m_pred[fin]
     mae = float(np.abs(m_pred - m_true).mean()) if len(m_true) else float("nan")
-    for suf, lims in MASS_RANGES:
+    for suf, lims in (ranges or MASS_RANGES):
         insel = (m_true >= lims[0]) & (m_true <= lims[1])
-        plt.figure(figsize=(6, 6))
+        plt.figure(figsize=figsize)
         plt.hist2d(m_true, m_pred, bins=60, range=[lims, lims], cmin=1)
         plt.plot(lims, lims, "r--", lw=1); plt.xlim(lims); plt.ylim(lims)
         plt.xlabel("true $m_A$ [GeV]"); plt.ylabel("predicted $m_A$ [GeV]")
@@ -129,7 +132,7 @@ def plot_mass_linear(out, m_true, m_pred, tag, base):
     return mae
 
 
-def plot_signal_pred_1d(out, m_true, m_pred, tag):
+def plot_signal_pred_1d(out, m_true, m_pred, tag, figsize=(9, 6.5)):
     """Signal (H->AA) has DISCRETE true A masses. Instead of a 2D scatter, draw the
     predicted-mass 1D distribution, one normalized histogram per true mass point,
     distinguished by legend. Dotted vertical line marks each true mass."""
@@ -145,7 +148,7 @@ def plot_signal_pred_1d(out, m_true, m_pred, tag):
     hi = float(min(60.0, max(12.0, np.percentile(m_pred, 99.0))))
     bins = np.linspace(0.0, hi, 61)
     colors = plt.cm.viridis(np.linspace(0, 1, max(len(groups), 1)))
-    plt.figure(figsize=(9, 6.5))
+    plt.figure(figsize=figsize)
     for g, col in zip(groups, colors):
         lo, high = float(g.min()), float(g.max())
         nominal = float(np.median(g))
@@ -176,15 +179,15 @@ def plot_score_dist(out, score, gun, haa, bkg):
     plt.tight_layout(); cms_label(); plt.savefig(os.path.join(out, "score_distribution_3class" + PLOT_EXT)); plt.close()
 
 
-def plot_roc(out, score, gun, haa, bkg):
+def plot_roc(out, score, gun, haa, bkg, scales=("log", "linear"), figsize=(6.5, 6)):
     curves = {}
     for name, sig in [("particle gun (heavy)", gun), ("signal (H→AA)", haa)]:
         y = np.concatenate([np.ones(int(sig.sum())), np.zeros(int(bkg.sum()))])
         s = np.concatenate([score[sig], score[bkg]])
         fpr, tpr, _ = roc_curve(y, s)
         curves[name] = (fpr, tpr, sk_auc(fpr, tpr))
-    for scale, fname in [("log", "roc_log"), ("linear", "roc_linear")]:
-        plt.figure(figsize=(6.5, 6))
+    for scale, fname in [(sc, f"roc_{sc}") for sc in scales]:
+        plt.figure(figsize=figsize)
         for name, (fpr, tpr, au) in curves.items():
             plt.plot(fpr, tpr, lw=1.8, label=f"{name}  AUC={au:.4f}")
         if scale == "log":
