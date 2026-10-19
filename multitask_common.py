@@ -183,5 +183,5 @@ def save_mass_regression_plots(output_dir, m_true, m_pred, suffix=""):
                  histtype="step", label=f"true {p:g} GeV")
         plt.axvline(p, color="gray", ls=":", lw=0.8)
     plt.xlabel("predicted m_A [GeV]"); plt.ylabel("objects")
-    plt.legend(fontsize=9)
+    plt.legend()
     plt.tight_layout(); cms_label(); plt.savefig(os.path.join(output_dir, f"mass_pred_hist_per_point{suffix}" + PLOT_EXT)); plt.close()

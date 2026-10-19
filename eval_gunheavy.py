@@ -87,7 +87,7 @@ def _eff_vs_et(pt, sel_mask, passed):
 
 
 def plot_9curve(out, pt, score, gun, haa, bkg, tag):
-    plt.figure(figsize=(9, 6))
+    plt.figure(figsize=(9, 8))
     for wp, color in WPS:
         thr = np.quantile(score[bkg], 1.0 - wp / 100.0)   # global WP threshold from bkg
         passed = score >= thr
@@ -103,7 +103,7 @@ def plot_9curve(out, pt, score, gun, haa, bkg, tag):
     plt.xlabel("reco SC $E_T$ [GeV]"); plt.ylabel("efficiency / fake-rate")
     cms_label(ax)
     plt.grid(True, alpha=0.3)
-    plt.legend(fontsize=8, ncol=3, loc="center left", bbox_to_anchor=(0.01, 0.5))
+    plt.legend(ncol=3, loc="upper center", bbox_to_anchor=(0.5, -0.13), frameon=False)
     plt.tight_layout(); plt.savefig(os.path.join(out, "eff_fake_9curve_20GeV" + PLOT_EXT)); plt.close()
 
 
@@ -123,7 +123,7 @@ def plot_mass_linear(out, m_true, m_pred, tag, base):
         plt.colorbar(label="objects")
         mae_r = float(np.abs(m_pred[insel] - m_true[insel]).mean()) if insel.any() else float("nan")
         plt.text(0.05, 0.92, f"n={int(insel.sum())}\nMAE={mae_r:.2f} GeV",
-                 transform=plt.gca().transAxes, va="top", fontsize=9,
+                 transform=plt.gca().transAxes, va="top", fontsize=13,
                  bbox=dict(fc="white", alpha=0.7))
         plt.tight_layout(); cms_label(); plt.savefig(os.path.join(out, f"{base}{suf}" + PLOT_EXT)); plt.close()
     return mae
@@ -145,7 +145,7 @@ def plot_signal_pred_1d(out, m_true, m_pred, tag):
     hi = float(min(60.0, max(12.0, np.percentile(m_pred, 99.0))))
     bins = np.linspace(0.0, hi, 61)
     colors = plt.cm.viridis(np.linspace(0, 1, max(len(groups), 1)))
-    plt.figure(figsize=(7.5, 5))
+    plt.figure(figsize=(9, 6.5))
     for g, col in zip(groups, colors):
         lo, high = float(g.min()), float(g.max())
         nominal = float(np.median(g))
@@ -157,12 +157,12 @@ def plot_signal_pred_1d(out, m_true, m_pred, tag):
                  label=f"true ~{nominal:.2g} GeV (n={int(sel.sum())}, med={med:.2f})")
         plt.axvline(nominal, color=col, ls=":", lw=1.0, alpha=0.6)
     plt.xlabel("predicted $m_A$ [GeV]"); plt.ylabel("a.u.")
-    plt.grid(True, alpha=0.3); plt.legend(fontsize=8)
+    plt.grid(True, alpha=0.3); plt.legend()
     plt.tight_layout(); cms_label(); plt.savefig(os.path.join(out, "mass_pred_dist_signal" + PLOT_EXT)); plt.close()
 
 
 def plot_score_dist(out, score, gun, haa, bkg):
-    plt.figure(figsize=(7, 5))
+    plt.figure(figsize=(8, 6))
     bins = np.linspace(0, 1, 51)
     for mask, lbl, col in [(bkg, "background (W/Z)", "tab:red"),
                            (haa, "signal (H→AA)", "tab:green"),
@@ -172,7 +172,7 @@ def plot_score_dist(out, score, gun, haa, bkg):
                      color=col, label=f"{lbl} (n={int(mask.sum())})")
     plt.yscale("log")
     plt.xlabel("classification score"); plt.ylabel("a.u.")
-    plt.grid(True, alpha=0.3); plt.legend(fontsize=9)
+    plt.grid(True, alpha=0.3); plt.legend()
     plt.tight_layout(); cms_label(); plt.savefig(os.path.join(out, "score_distribution_3class" + PLOT_EXT)); plt.close()
 
 
@@ -193,7 +193,7 @@ def plot_roc(out, score, gun, haa, bkg):
             plt.xlim(0, 1)
         plt.ylim(0, 1.02)
         plt.xlabel("background fake rate (FPR)"); plt.ylabel("signal efficiency (TPR)")
-        plt.grid(True, alpha=0.3, which="both"); plt.legend(fontsize=10, loc="lower right")
+        plt.grid(True, alpha=0.3, which="both"); plt.legend(loc="lower right")
         plt.tight_layout(); cms_label(); plt.savefig(os.path.join(out, fname + PLOT_EXT)); plt.close()
     return {k: float(v[2]) for k, v in curves.items()}
 

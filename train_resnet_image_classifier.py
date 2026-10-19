@@ -408,8 +408,18 @@ def compute_efficiency_by_pt(y_true, y_score, weights, pt, threshold, pt_edges):
 
 PLOT_EXT = ".png"   # output format for internally-named plots
 
+# Shared plot style: large axis labels, tick labels and legends for readability.
+import matplotlib as _mpl
+_mpl.rcParams.update({
+    "axes.labelsize": 16,
+    "xtick.labelsize": 13,
+    "ytick.labelsize": 13,
+    "legend.fontsize": 13,
+    "legend.title_fontsize": 13,
+})
 
-def cms_label(ax=None, fontsize=13):
+
+def cms_label(ax=None, fontsize=16):
     """Write "CMS Private Work" at the top-left, above the axes."""
     import matplotlib.pyplot as _plt
     a = ax if ax is not None else _plt.gca()
