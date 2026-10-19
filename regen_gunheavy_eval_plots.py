@@ -35,6 +35,12 @@ def redo(d):
     E.plot_signal_pred_1d(d, a_mass[haa], m_pred[haa], f"{tag} signal")
     E.plot_score_dist(d, score, gun, haa, bkg)
     E.plot_roc(d, score, gun, haa, bkg)
+    # training history from the matching training run (runs/<campaign>/<run>/history.json)
+    hist = os.path.join(d.rstrip("/").replace("_eval/", "/").replace("_eval", ""), "history.json")
+    if os.path.exists(hist):
+        import json
+        with open(hist) as fh:
+            E.plot_history(d, json.load(fh), tag)
     # remove stale 2D signal linear plots (replaced by mass_pred_dist_signal.png)
     for suf in ("", "_0to10", "_0to5"):
         p = os.path.join(d, f"mass_pred_vs_true_linear_signal{suf}.png")

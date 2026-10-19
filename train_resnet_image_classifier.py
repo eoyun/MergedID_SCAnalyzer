@@ -415,6 +415,15 @@ def cms_label(ax=None, fontsize=13):
     a = ax if ax is not None else _plt.gca()
     a.text(0.0, 1.01, r"$\bf{CMS}$ $\it{Private\ Work}$", transform=a.transAxes,
            fontsize=fontsize, va="bottom", ha="left")
+    # re-run the layout AFTER adding the label so it gets room above the axes
+    # (callers often call tight_layout before cms_label, which clipped it).
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        try:
+            a.figure.tight_layout()
+        except Exception:
+            pass
 
 
 def save_efficiency_plot(rows, output_path: Path, threshold: float, min_denom=0):
@@ -451,11 +460,10 @@ def save_efficiency_plot(rows, output_path: Path, threshold: float, min_denom=0)
 
     plt.xlabel("pT [GeV]")
     plt.ylabel("Efficiency")
-    plt.title(f"Efficiency vs pT at threshold = {threshold:.4f}")
     plt.xscale("log")
     plt.ylim(0.0, 1.05)
     plt.grid(True, alpha=0.3)
-    plt.legend()
+    plt.legend(title=f"thr = {threshold:.4f}")
     plt.tight_layout()
     cms_label()
     plt.savefig(output_path)
@@ -547,7 +555,6 @@ def save_roc_plot(y_true, y_score, weights, output_path: Path):
     plt.plot([0, 1], [0, 1], linestyle="--", color="gray")
     plt.xlabel("Background efficiency")
     plt.ylabel("Signal efficiency")
-    plt.title("ROC curve")
     plt.grid(True, alpha=0.3)
     plt.legend()
     plt.tight_layout()
@@ -580,7 +587,6 @@ def save_score_distribution(y_true, y_score, weights, output_path: Path,
         )
     plt.xlabel("Signal score")
     plt.ylabel(ylabel if ylabel is not None else ("a.u." if normalize else "Weighted entries"))
-    plt.title("Score distribution")
     plt.grid(True, alpha=0.3)
     plt.legend()
     plt.tight_layout()
@@ -598,7 +604,6 @@ def save_history_plot(history, output_path: Path):
     plt.plot(epochs, history["val_loss"], label="val")
     plt.xlabel("Epoch")
     plt.ylabel("Weighted BCE")
-    plt.title("Loss")
     plt.grid(True, alpha=0.3)
     plt.legend()
 
@@ -607,7 +612,6 @@ def save_history_plot(history, output_path: Path):
     plt.plot(epochs, history["val_auc"], label="val_auc")
     plt.xlabel("Epoch")
     plt.ylabel("AUC")
-    plt.title("AUC")
     plt.grid(True, alpha=0.3)
     plt.legend()
 

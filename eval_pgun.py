@@ -25,7 +25,7 @@ import multitask_common as mc
 from pipeline.compact_manifest import load_compact_manifest
 from train_resnet_image_classifier import (
     build_resnet, DetectorObjectDataset, image_in_channels, resolve_num_workers,
-    save_score_distribution)
+    save_score_distribution, cms_label)
 from train_fusion_cross_attention import (
     _RESNET_FEAT_CHANNELS, CrossAttentionFusion, CombinedDataset, collate_combined)
 from track_point_transformer import (
@@ -101,7 +101,7 @@ def save_pgun_plots(out_dir, m_true, m_pred, tag):
     plt.hist2d(np.clip(m_true, *lims_lin), np.clip(m_pred, *lims_lin), bins=50, range=[lims_lin, lims_lin], cmin=1)
     plt.plot(lims_lin, lims_lin, "r--", lw=1); plt.xlim(lims_lin); plt.ylim(lims_lin)
     plt.xlabel("true m_A [GeV] (gun)"); plt.ylabel("predicted m_A [GeV]")
-    plt.title(f"pgun pred vs true (linear) - {tag}"); plt.colorbar(label="objects")
+    plt.colorbar(label="objects"); cms_label()
     plt.tight_layout(); plt.savefig(f"{out_dir}/pgun_pred_vs_true_linear" + PLOT_EXT); plt.close()
     # log 2D (pred can exceed gun range since model trained on 0.4-10)
     plt.figure(figsize=(6, 6))
@@ -110,7 +110,7 @@ def save_pgun_plots(out_dir, m_true, m_pred, tag):
     plt.plot(lims_log, lims_log, "r--", lw=1)
     plt.xscale("log"); plt.yscale("log"); plt.xlim(lims_log); plt.ylim(lims_log)
     plt.xlabel("true m_A [GeV] (gun)"); plt.ylabel("predicted m_A [GeV]")
-    plt.title(f"pgun pred vs true (log) - {tag}"); plt.colorbar(label="objects")
+    plt.colorbar(label="objects"); cms_label()
     plt.tight_layout(); plt.savefig(f"{out_dir}/pgun_pred_vs_true_log" + PLOT_EXT); plt.close()
     # resolution & bias vs true mass (log-spaced bins over the gun range)
     edges = np.geomspace(max(m_true.min(), 0.01), m_true.max(), 13)
@@ -127,7 +127,7 @@ def save_pgun_plots(out_dir, m_true, m_pred, tag):
     plt.plot(cen, bias, "s--", label="bias mean[(pred-true)/true]")
     plt.axhline(0, color="gray", lw=0.8); plt.xscale("log")
     plt.xlabel("true m_A [GeV] (gun)"); plt.ylabel("relative residual")
-    plt.title(f"pgun resolution/bias vs mass - {tag}"); plt.grid(True, alpha=0.3); plt.legend()
+    plt.grid(True, alpha=0.3); plt.legend(); cms_label()
     plt.tight_layout(); plt.savefig(f"{out_dir}/pgun_resolution_vs_mass" + PLOT_EXT); plt.close()
     return {"n": int(len(m_true)),
             "mae": float(np.abs(m_pred - m_true).mean()),

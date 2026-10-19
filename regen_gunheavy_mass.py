@@ -52,7 +52,7 @@ def redraw(run_dir):
     plt.hist2d(np.clip(m_true, *LIN), np.clip(m_pred, *LIN), bins=60, range=[LIN, LIN], cmin=1)
     plt.plot(LIN, LIN, "r--", lw=1); plt.xlim(LIN); plt.ylim(LIN)
     plt.xlabel("true $m_A$ [GeV]"); plt.ylabel("predicted $m_A$ [GeV]")
-    plt.colorbar(label="objects"); plt.title(f"{tag} — mass pred vs true (linear)")
+    plt.colorbar(label="objects")
     plt.tight_layout(); cms_label(); plt.savefig(os.path.join(run_dir, "mass_pred_vs_true_linear_test" + EXT)); plt.close()
 
     # ---- log pred-vs-true (0.1-60) ----
@@ -62,7 +62,7 @@ def redraw(run_dir):
     plt.plot(LOG, LOG, "r--", lw=1)
     plt.xscale("log"); plt.yscale("log"); plt.xlim(LOG); plt.ylim(LOG)
     plt.xlabel("true $m_A$ [GeV]"); plt.ylabel("predicted $m_A$ [GeV]")
-    plt.colorbar(label="objects"); plt.title(f"{tag} — mass pred vs true (log)")
+    plt.colorbar(label="objects")
     plt.tight_layout(); cms_label(); plt.savefig(os.path.join(run_dir, "mass_pred_vs_true_test" + EXT)); plt.close()
 
     # ---- resolution & bias vs true mass (log-spaced bins over the gun range) ----
@@ -79,7 +79,7 @@ def redraw(run_dir):
     plt.plot(cen, bias, "s--", label="bias  mean[(pred-true)/true]")
     plt.axhline(0, color="gray", lw=0.8); plt.xscale("log")
     plt.xlabel("true $m_A$ [GeV]"); plt.ylabel("relative residual")
-    plt.title(f"{tag} — mass resolution/bias vs mass"); plt.grid(True, alpha=0.3); plt.legend()
+    plt.grid(True, alpha=0.3); plt.legend()
     plt.tight_layout(); cms_label(); plt.savefig(os.path.join(run_dir, "mass_resolution_vs_mass_test" + EXT)); plt.close()
 
     mae = float(np.abs(m_pred - m_true).mean())

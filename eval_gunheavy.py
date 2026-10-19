@@ -101,8 +101,7 @@ def plot_9curve(out, pt, score, gun, haa, bkg, tag):
     ax = plt.gca()
     plt.xscale("log"); plt.ylim(0.0, 1.05)
     plt.xlabel("reco SC $E_T$ [GeV]"); plt.ylabel("efficiency / fake-rate")
-    ax.text(0.0, 1.01, r"$\bf{CMS}$ $\it{Private\ Work}$", transform=ax.transAxes,
-            fontsize=13, va="bottom", ha="left")
+    cms_label(ax)
     plt.grid(True, alpha=0.3)
     plt.legend(fontsize=8, ncol=3, loc="center left", bbox_to_anchor=(0.01, 0.5))
     plt.tight_layout(); plt.savefig(os.path.join(out, "eff_fake_9curve_20GeV" + PLOT_EXT)); plt.close()
@@ -122,7 +121,6 @@ def plot_mass_linear(out, m_true, m_pred, tag, base):
         plt.plot(lims, lims, "r--", lw=1); plt.xlim(lims); plt.ylim(lims)
         plt.xlabel("true $m_A$ [GeV]"); plt.ylabel("predicted $m_A$ [GeV]")
         plt.colorbar(label="objects")
-        plt.title(f"{tag} — mass pred vs true (linear, {lims[1]:.0f} GeV)")
         mae_r = float(np.abs(m_pred[insel] - m_true[insel]).mean()) if insel.any() else float("nan")
         plt.text(0.05, 0.92, f"n={int(insel.sum())}\nMAE={mae_r:.2f} GeV",
                  transform=plt.gca().transAxes, va="top", fontsize=9,
@@ -159,7 +157,6 @@ def plot_signal_pred_1d(out, m_true, m_pred, tag):
                  label=f"true ~{nominal:.2g} GeV (n={int(sel.sum())}, med={med:.2f})")
         plt.axvline(nominal, color=col, ls=":", lw=1.0, alpha=0.6)
     plt.xlabel("predicted $m_A$ [GeV]"); plt.ylabel("a.u.")
-    plt.title(f"{tag} — predicted mass by true $m_A$")
     plt.grid(True, alpha=0.3); plt.legend(fontsize=8)
     plt.tight_layout(); cms_label(); plt.savefig(os.path.join(out, "mass_pred_dist_signal" + PLOT_EXT)); plt.close()
 
@@ -197,7 +194,6 @@ def plot_roc(out, score, gun, haa, bkg):
         plt.ylim(0, 1.02)
         plt.xlabel("background fake rate (FPR)"); plt.ylabel("signal efficiency (TPR)")
         plt.grid(True, alpha=0.3, which="both"); plt.legend(fontsize=10, loc="lower right")
-        plt.title(f"ROC ({scale} FPR)")
         plt.tight_layout(); cms_label(); plt.savefig(os.path.join(out, fname + PLOT_EXT)); plt.close()
     return {k: float(v[2]) for k, v in curves.items()}
 
@@ -215,12 +211,12 @@ def plot_history(out, hist, tag):
     fig, ax = plt.subplots(1, 3, figsize=(15, 4.5))
     ax[0].plot(ep, tl, "o-", ms=3, label="train")
     ax[0].plot(ep, vl, "s-", ms=3, label="val")
-    ax[0].set_title("loss"); ax[0].set_xlabel("epoch"); ax[0].legend(); ax[0].grid(alpha=0.3)
+    ax[0].set_ylabel("loss"); ax[0].set_xlabel("epoch"); ax[0].legend(); ax[0].grid(alpha=0.3)
     ax[1].plot(ep, au, "o-", ms=3, color="tab:green")
-    ax[1].set_title("val AUC"); ax[1].set_xlabel("epoch"); ax[1].grid(alpha=0.3)
+    ax[1].set_ylabel("val AUC"); ax[1].set_xlabel("epoch"); ax[1].grid(alpha=0.3)
     ax[2].plot(ep, mm, "o-", ms=3, color="tab:red")
-    ax[2].set_title("val mass MAE [GeV]"); ax[2].set_xlabel("epoch"); ax[2].grid(alpha=0.3)
-    cms_label(ax[0]); fig.suptitle(f"{tag} — training history")
+    ax[2].set_ylabel("val mass MAE [GeV]"); ax[2].set_xlabel("epoch"); ax[2].grid(alpha=0.3)
+    cms_label(ax[0])
     fig.tight_layout(); fig.savefig(os.path.join(out, "training_history" + PLOT_EXT)); plt.close(fig)
 
 
