@@ -5,6 +5,7 @@
   eff_fake_9curve_20GeV_H2000          9-curve, H->AA signal restricted to H = 2000 GeV
   mass_pred_dist_signal_H2000          H->AA predicted-mass distribution, H = 2000 GeV
   roc_linear_H2000                     ROC (linear FPR), H->AA restricted to H = 2000 GeV
+  roc_log_H2000                        ROC (log FPR),    H->AA restricted to H = 2000 GeV
 
 Built from each run's eval_predictions.npz (no GPU). H mass per object comes from the
 same row-order rebuild + sample_H_mass lookup as regen_gunheavy_eval_hmass.py.
@@ -50,8 +51,8 @@ def make(run):
                            ranges=[("_0to55", [0.0, 55.0])], figsize=FIGSIZE)
         E.plot_9curve(out, pt, score, gun, haa2k, bkg, run, figsize=FIGSIZE, legend_right=True)
         E.plot_signal_pred_1d(out, a_mass[haa2k], m_pred[haa2k], run, figsize=FIGSIZE)
-        E.plot_roc(out, score, gun, haa2k, bkg, scales=("linear",), figsize=FIGSIZE)
-        for base in ("eff_fake_9curve_20GeV", "mass_pred_dist_signal", "roc_linear"):
+        E.plot_roc(out, score, gun, haa2k, bkg, scales=("log", "linear"), figsize=FIGSIZE)
+        for base in ("eff_fake_9curve_20GeV", "mass_pred_dist_signal", "roc_linear", "roc_log"):
             os.replace(os.path.join(out, base + ext), os.path.join(out, f"{base}_H2000{ext}"))
     print(f"[ok] {run}: gun={int(gun.sum())} haa(H2000)={int(haa2k.sum())} bkg={int(bkg.sum())} -> {out}",
           flush=True)
