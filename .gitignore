@@ -6,3 +6,4 @@ logs
 *.out
 *.log
 *.err
+.hmass_cache.json
