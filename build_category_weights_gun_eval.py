@@ -35,12 +35,12 @@ OBJ_PT_KEYS = {"eb": "EB_obj_pt", "ee": "EE_obj_pt"}
 
 
 def _read_meta(task):
-    split, path = task
+    split, path, cls = task
     try:
         with robust_h5_open(path) as r:
             ne = int(r["eventId"].shape[0])
             out = {"split": split, "path": str(path), "stem": Path(path).stem,
-                   "sample_id": CLASS_OF[split], "n_events": ne, "ok": True}
+                   "sample_id": cls, "n_events": ne, "ok": True}
             for det in DETECTORS:
                 ei = r[DET_EVENT_IDX_KEYS[det]][:].astype(np.int64)
                 pt = r[SC_ET_KEYS[det]][:].astype(np.float32)
@@ -54,7 +54,7 @@ def scan(input_dir, workers):
     tasks = []
     for split in CLASS_OF:
         for p in sorted((Path(input_dir) / split).glob("*.h5")):
-            tasks.append((split, str(p)))
+            tasks.append((split, str(p), CLASS_OF[split]))
     print(f"[scan] {len(tasks)} files across {tuple(CLASS_OF)}", flush=True)
     metas = []
     ctx = mp.get_context("spawn")
@@ -165,11 +165,16 @@ def parse_args():
     p.add_argument("--background-cap", type=int, default=400000, help="-1 = all")
     p.add_argument("--seed", type=int, default=1234)
     p.add_argument("--workers", type=int, default=16)
+    p.add_argument("--signal-dir", default="particle_gun_heavy",
+                   help="gun-class subdirectory (e.g. particlegun, HToEleEle_dr03)")
     return p.parse_args()
 
 
 def main():
     a = parse_args()
+    # gun class = the chosen signal dir; passed to workers through the task tuple
+    CLASS_OF.clear()
+    CLASS_OF.update({"W": "background", "Z": "background", a.signal_dir: "gun", "signal": "haa"})
     caps = {"gun": None if a.gun_cap < 0 else a.gun_cap,
             "haa": None if a.haa_cap < 0 else a.haa_cap,
             "background": None if a.background_cap < 0 else a.background_cap}

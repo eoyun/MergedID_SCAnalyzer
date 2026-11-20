@@ -1,0 +1,17 @@
+universe                = vanilla
+executable              = condor/run_gun_compact.sh
+arguments               = $(arguments)
+MY.SendCredential       = True
+should_transfer_files   = YES
+when_to_transfer_output = ON_EXIT
+transfer_input_files    = build_compact_dataset_gun.py, build_compact_dataset.py, build_pgun_compact.py, build_event_level_weights.py, train_resnet_image_classifier.py, pipeline
+transfer_output_files   = ""
+output = condor/logs/gun_compact/c.$(Cluster).$(Process).out
+error  = condor/logs/gun_compact/c.$(Cluster).$(Process).err
+log    = condor/logs/gun_compact/c.$(Cluster).$(Process).log
+request_cpus   = 8
+request_memory = 64 GB
+request_disk   = 70 GB
+max_retries    = 3
++JobFlavour = "nextweek"
+queue arguments from condor/gun_compact.txt
