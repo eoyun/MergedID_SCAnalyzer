@@ -38,6 +38,31 @@ torch.backends.cuda.matmul.allow_tf32 = True
 torch.backends.cudnn.allow_tf32 = True
 
 
+def mass_flat_log_factors(manifest, a_mass_all, m_edges, pt_edges, min_count=20):
+    """Per-row multiplier that makes the gun weight flat in log m_A INSIDE each pT bin,
+    on top of the existing pT-balanced weight (so the signal pT shares are unchanged and
+    pT stays non-discriminating). In each pT bin the weight of every (pT, log m) cell with
+    >= min_count gun objects is set to the same value (cell sums equalised); cells with
+    fewer objects keep their original weight (no huge weight on 1-2 objects).
+    Background rows -> 1. Returns (factor[rows], cell_factor[n_pt, n_m], cell_count)."""
+    am = a_mass_all[manifest["object_idx"]]
+    sig = (manifest["label"] == 1) & (am > 0)
+    npt, nm = len(pt_edges) - 1, len(m_edges) - 1
+    ib = np.clip(np.digitize(manifest["pt"], pt_edges) - 1, 0, npt - 1)
+    jb = np.clip(np.digitize(am, m_edges) - 1, 0, nm - 1)
+    cell = ib * nm + jb
+    w = manifest["weight"].astype(np.float64)
+    ws = np.bincount(cell[sig], weights=w[sig], minlength=npt * nm).reshape(npt, nm)
+    cnt = np.bincount(cell[sig], minlength=npt * nm).reshape(npt, nm)
+    ok = (cnt >= min_count) & (ws > 0)
+    n_ok = ok.sum(1, keepdims=True)
+    target = np.where(ok, ws, 0.0).sum(1, keepdims=True) / np.maximum(n_ok, 1)
+    cf = np.where(ok, target / np.where(ws > 0, ws, 1.0), 1.0)   # row sums preserved
+    fac = np.ones(len(w))
+    fac[sig] = cf.ravel()[cell[sig]]
+    return fac, cf, cnt
+
+
 def run_epoch(model, loader, device, a_mass_all, lam, optimizer=None):
     is_train = optimizer is not None
     model.train() if is_train else model.eval()
@@ -107,6 +132,12 @@ def parse_args():
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--no-early-stopping", action="store_true")
     p.add_argument("--resume-eos-dir", default=None)
+    p.add_argument("--mass-flat-log", action="store_true",
+                   help="multiply the gun weights so they are flat in log m_A (classification BCE); "
+                        "default off = original pT-balanced weights")
+    p.add_argument("--mass-flat-bins", type=int, default=9, help="log-m_A bins over [0.1, 50] GeV")
+    p.add_argument("--mass-flat-min-count", type=int, default=20,
+                   help="(pT, log m) cells with fewer gun objects are not re-weighted")
     return p.parse_args()
 
 
@@ -123,11 +154,26 @@ def main():
 
     from pipeline.compact_manifest import load_compact_manifest
     file_entries, split_manifests, code_to_sample = load_compact_manifest(args.compact)
-    for s in ("train", "val", "test"):
-        split_manifests[s], _ = rebalance_manifest_class_weights(split_manifests[s])
     # continuous regression truth: full a_mass array, indexed later by compact row
     with h5py.File(args.compact, "r") as cf:
         a_mass_all = cf["a_mass"][:].astype(np.float32)
+    if args.mass_flat_log:
+        m_edges = np.geomspace(0.1, 50.0, args.mass_flat_bins + 1)
+        with h5py.File(args.compact, "r") as cf:
+            pt_edges_w = np.asarray(cf.attrs["effective_pt_bin_edges"], dtype=np.float64)
+        for s in ("train", "val", "test"):
+            man = split_manifests[s]
+            fac, _, cnt = mass_flat_log_factors(man, a_mass_all, m_edges, pt_edges_w,
+                                                args.mass_flat_min_count)
+            man["weight"] = (man["weight"] * fac).astype(np.float32)
+            am_s = a_mass_all[man["object_idx"]]
+            sig_s = (man["label"] == 1) & (am_s > 0)
+            sh = np.histogram(am_s[sig_s], m_edges, weights=man["weight"][sig_s])[0]
+            print(f"[mass-flat-log] {s}: log-m weight share {np.round(sh / sh.sum(), 3).tolist()} "
+                  f"(cells kept as-is: {int(((cnt > 0) & (cnt < args.mass_flat_min_count)).sum())})",
+                  flush=True)
+    for s in ("train", "val", "test"):
+        split_manifests[s], _ = rebalance_manifest_class_weights(split_manifests[s])
 
     def ds(split):
         img = DetectorObjectDataset(detector, file_entries, split_manifests[split],

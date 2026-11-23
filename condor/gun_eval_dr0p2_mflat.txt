@@ -1,0 +1,3 @@
+compact_dr0p2_eval dr0p2_mflat_v1 eb 0 cross_pt50_eb
+compact_dr0p2_eval dr0p2_mflat_v1 ee 0 cross_pt50_ee_es
+compact_dr0p2_eval dr0p2_mflat_v1 ee 1 cross_pt50_ee_noes
