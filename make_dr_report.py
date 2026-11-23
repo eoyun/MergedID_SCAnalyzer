@@ -16,7 +16,7 @@ Written to runs/<campaign>_eval/<run>/report/ (PNG + EPS):
   eff_vs_pt_bkg{2p5,05,10}                       gun eff, signal eff, bkg fake rate vs SC ET
   eff_vs_dr_bkg{2p5,05,10}                       gun eff, signal eff vs gen dR
   mass_pred_dist_signal_dR<max>                  H->AA predicted-mass distribution per mass point
-  eff_vs_mass_bkg*, eff_et_vs_mass_bkg*, et_vs_mass_counts   (--vs-mass)
+  eff_vs_mass_allWP, eff_vs_mass_bkg*, eff_et_vs_mass_bkg*, et_vs_mass_counts   (--vs-mass)
   eff_vs_{pt,dr}_bkg*_msplit<cut>                (--mass-split) particle gun split at m_A < / >= cut
 
 Usage:
@@ -175,6 +175,34 @@ def plot_eff_vs_mass(out, fname, score, a_mass, gun, sig, thr, wp, thr_note):
     plt.savefig(os.path.join(out, fname + E.PLOT_EXT)); plt.close()
 
 
+def plot_eff_vs_mass_allwp(out, score, a_mass, gun, sig, thrs, thr_note):
+    """All WPs overlaid: colour = WP; gun = line + circles, H->AA = large triangles."""
+    nom = nominal_point(np.where(sig, a_mass, 1.0))
+    plt.figure(figsize=(9, 6.5))
+    for (wp, _), (_, col), thr in zip(WPS, E.WPS, thrs):
+        passed = score >= thr
+        xs, ys, ye, xe = eff_curve(a_mass, gun, passed, MASS_EDGES)
+        plt.errorbar(xs, ys, yerr=ye, xerr=xe, ls="-", marker="o", ms=4, lw=1.6, color=col,
+                     capsize=2, elinewidth=0.8, label=f"particle gun, WP {wp:g}%")
+        px, py, pe = [], [], []
+        for m0 in SIG_POINTS:
+            sel = sig & (nom == m0)
+            n = int(sel.sum())
+            if n >= MIN_DENOM:
+                e = float(passed[sel].mean())
+                px.append(m0); py.append(e); pe.append(np.sqrt(max(e * (1 - e), 0.0) / n))
+        plt.errorbar(px, py, yerr=pe, ls="none", marker="^", ms=10, color=col, mec="black",
+                     mew=0.8, capsize=3, label=f"signal (H→AA), WP {wp:g}%")
+    plt.xlim(0.0, MASS_EDGES[-1]); plt.ylim(0.0, 1.05)
+    plt.xlabel("true $m_A$ [GeV]"); plt.ylabel("efficiency")
+    plt.grid(True, alpha=0.3)
+    h, l = plt.gca().get_legend_handles_labels()   # column 1 = gun, column 2 = signal
+    plt.legend(h[0::2] + h[1::2], l[0::2] + l[1::2], title=f"bkg fake-rate WP{thr_note}",
+               loc="lower right", ncol=2, fontsize=11)
+    cms_label()
+    plt.savefig(os.path.join(out, "eff_vs_mass_allWP" + E.PLOT_EXT)); plt.close()
+
+
 def _grid(pt, ymass, sel, val=None):
     """(ET x mass) bin counts and, if val given, mean(val) per bin (NaN if n < MIN_DENOM)."""
     rng = [ET2D_EDGES, MASS_EDGES]
@@ -276,6 +304,8 @@ def make(campaign, run, compact_dir, dr_max, thr_min_et=0.0, mass_split=None, vs
                          DR_EDGES, r"gen $\Delta R$(e, e)", True, note, "lower right", c)
         if vs_mass:
             plot_2d_counts(out, pt, a_mass, gun, sig)
+            plot_eff_vs_mass_allwp(out, score, a_mass, gun, sig,
+                                   [np.quantile(score[thr_bkg], 1.0 - wp / 100.0) for wp, _ in WPS], note)
             for wp, wtag in WPS:
                 thr = np.quantile(score[thr_bkg], 1.0 - wp / 100.0)
                 plot_eff_vs_mass(out, f"eff_vs_mass_bkg{wtag}", score, a_mass, gun, sig, thr, wp, note)
