@@ -39,7 +39,8 @@ from build_event_level_weights import PT_BIN_EDGES_WITH_OVERFLOW
 BASE = "/eos/user/y/yeo/4l"
 WPS = [(2.5, "2p5"), (5.0, "05"), (10.0, "10")]
 PT_EDGES = np.asarray(PT_BIN_EDGES_WITH_OVERFLOW, dtype=np.float64)
-DR_EDGES = np.linspace(0.0, 0.2, 21)
+# 1,2,...,9 x 10^n edges from 1e-4 up to 0.1, then 0.2 (log x axis)
+DR_EDGES = np.array(sorted({round(k * 10.0 ** e, 6) for e in (-4, -3, -2) for k in range(1, 10)} | {0.1, 0.2}))
 MIN_DENOM = 20
 STYLE = {"gun": ("particle gun", "tab:blue", "o", "-"),
          "signal": ("signal (H→AA)", "tab:green", "^", "-"),
@@ -164,7 +165,7 @@ def make(campaign, run, compact_dir, dr_max, thr_min_et=0.0):
                      PT_EDGES, r"reco SC $E_T$ [GeV]", True, note, "center right")
             plot_eff(out, f"eff_vs_dr_bkg{wtag}", adr, score,
                      [("gun", gun), ("signal", sig)], thr_bkg, wp,
-                     DR_EDGES, r"gen $\Delta R$(e, e)", False, note)
+                     DR_EDGES, r"gen $\Delta R$(e, e)", True, note)
         E.plot_9curve(out, pt, score, gun, sig, bkg, run, thr_mask=thr_bkg)
         E.plot_signal_pred_1d(out, a_mass[sig], m_pred[sig], run)
         os.replace(os.path.join(out, "mass_pred_dist_signal" + ext),
