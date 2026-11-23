@@ -16,6 +16,7 @@ Written to runs/<campaign>_eval/<run>/report/ (PNG + EPS):
   eff_vs_pt_bkg{2p5,05,10}                       gun eff, signal eff, bkg fake rate vs SC ET
   eff_vs_dr_bkg{2p5,05,10}                       gun eff, signal eff vs gen dR
   mass_pred_dist_signal_dR<max>                  H->AA predicted-mass distribution per mass point
+  eff_vs_{pt,dr}_bkg*_msplit<cut>                (--mass-split) particle gun split at m_A < / >= cut
 
 Usage:
   make_dr_report.py --campaign dr0p2_v1 --eval-compact-dir compact_dr0p2_eval [run ...]
@@ -44,7 +45,10 @@ DR_EDGES = np.array(sorted({round(k * 10.0 ** e, 6) for e in (-4, -3, -2) for k 
 MIN_DENOM = 20
 STYLE = {"gun": ("particle gun", "tab:blue", "o", "-"),
          "signal": ("signal (H→AA)", "tab:green", "^", "-"),
-         "background": ("background fake rate", "tab:red", "s", "--")}
+         "background": ("background fake rate", "tab:red", "s", "--"),
+         # A-mass split (--mass-split): low = m_A < cut, high = m_A >= cut
+         "gun_lo": ("particle gun $m_A$<{c:g} GeV", "tab:blue", "o", "-"),
+         "gun_hi": ("particle gun $m_A$≥{c:g} GeV", "tab:purple", "D", "-")}
 
 
 def _str(a):
@@ -112,12 +116,14 @@ def eff_curve(x, sel, passed, edges):
     return xs, ys, ye, xe
 
 
-def plot_eff(out, fname, x, score, masks, bkg, wp, edges, xlabel, logx, thr_note="", legend_loc="lower right"):
+def plot_eff(out, fname, x, score, masks, bkg, wp, edges, xlabel, logx, thr_note="", legend_loc="lower right",
+             mass_cut=None):
     thr = np.quantile(score[bkg], 1.0 - wp / 100.0)
     passed = score >= thr
     plt.figure(figsize=(9, 6.5))
     for name, mask in masks:
         label, color, mk, ls = STYLE[name]
+        label = label.format(c=mass_cut) if mass_cut is not None else label
         xs, ys, ye, xe = eff_curve(x, mask, passed, edges)
         if xs:
             plt.errorbar(xs, ys, yerr=ye, xerr=xe, ls=ls, marker=mk, ms=4, lw=1.6, color=color,
@@ -132,7 +138,7 @@ def plot_eff(out, fname, x, score, masks, bkg, wp, edges, xlabel, logx, thr_note
     plt.savefig(os.path.join(out, fname + E.PLOT_EXT)); plt.close()
 
 
-def make(campaign, run, compact_dir, dr_max, thr_min_et=0.0):
+def make(campaign, run, compact_dir, dr_max, thr_min_et=0.0, mass_split=None):
     d = os.path.join(BASE, "runs", f"{campaign}_eval", run)
     det = "eb" if "_eb" in run else "ee"
     compact = os.path.join(BASE, compact_dir, f"eval_{det}.h5")
@@ -166,6 +172,16 @@ def make(campaign, run, compact_dir, dr_max, thr_min_et=0.0):
             plot_eff(out, f"eff_vs_dr_bkg{wtag}", adr, score,
                      [("gun", gun), ("signal", sig)], thr_bkg, wp,
                      DR_EDGES, r"gen $\Delta R$(e, e)", True, note)
+        if mass_split:
+            # only the particle gun (continuous true m_A) is split; H->AA signal stays one curve
+            c = mass_split
+            ms = [("gun_lo", gun & (a_mass < c)), ("gun_hi", gun & (a_mass >= c)), ("signal", sig)]
+            mtag = f"_msplit{c:g}".replace(".", "p")
+            for wp, wtag in WPS:
+                plot_eff(out, f"eff_vs_pt_bkg{wtag}{mtag}", pt, score, ms + [("background", bkg)],
+                         thr_bkg, wp, PT_EDGES, r"reco SC $E_T$ [GeV]", True, note, "center right", c)
+                plot_eff(out, f"eff_vs_dr_bkg{wtag}{mtag}", adr, score, ms, thr_bkg, wp,
+                         DR_EDGES, r"gen $\Delta R$(e, e)", True, note, "lower right", c)
         E.plot_9curve(out, pt, score, gun, sig, bkg, run, thr_mask=thr_bkg)
         E.plot_signal_pred_1d(out, a_mass[sig], m_pred[sig], run)
         os.replace(os.path.join(out, "mass_pred_dist_signal" + ext),
@@ -183,6 +199,8 @@ def main():
     ap.add_argument("--signal-dr-max", type=float, default=0.2)
     ap.add_argument("--thr-min-et", type=float, default=0.0,
                     help="set the WP threshold from background with ET >= this (e.g. the training cut); 0 = all")
+    ap.add_argument("--mass-split", type=float, default=None,
+                    help="also draw eff vs pT / dR with the particle gun split at m_A < / >= this (GeV)")
     ap.add_argument("runs", nargs="*")
     a = ap.parse_args()
     runs = a.runs or sorted(os.path.basename(os.path.dirname(p)) for p in
@@ -190,7 +208,7 @@ def main():
     if not runs:
         print("no evaluated runs found"); return
     for r in runs:
-        make(a.campaign, r, a.eval_compact_dir, a.signal_dr_max, a.thr_min_et)
+        make(a.campaign, r, a.eval_compact_dir, a.signal_dr_max, a.thr_min_et, a.mass_split)
 
 
 if __name__ == "__main__":
