@@ -111,7 +111,7 @@ def eff_curve(x, sel, passed, edges):
     return xs, ys, ye, xe
 
 
-def plot_eff(out, fname, x, score, masks, bkg, wp, edges, xlabel, logx):
+def plot_eff(out, fname, x, score, masks, bkg, wp, edges, xlabel, logx, thr_note="", legend_loc="lower right"):
     thr = np.quantile(score[bkg], 1.0 - wp / 100.0)
     passed = score >= thr
     plt.figure(figsize=(9, 6.5))
@@ -126,12 +126,12 @@ def plot_eff(out, fname, x, score, masks, bkg, wp, edges, xlabel, logx):
     plt.ylim(0.0, 1.05)
     plt.xlabel(xlabel); plt.ylabel("efficiency / fake rate")
     plt.grid(True, alpha=0.3)
-    plt.legend(title=f"bkg fake-rate WP {wp:g}%", loc="lower right")
+    plt.legend(title=f"bkg fake-rate WP {wp:g}%{thr_note}", loc=legend_loc)
     cms_label()
     plt.savefig(os.path.join(out, fname + E.PLOT_EXT)); plt.close()
 
 
-def make(campaign, run, compact_dir, dr_max):
+def make(campaign, run, compact_dir, dr_max, thr_min_et=0.0):
     d = os.path.join(BASE, "runs", f"{campaign}_eval", run)
     det = "eb" if "_eb" in run else "ee"
     compact = os.path.join(BASE, compact_dir, f"eval_{det}.h5")
@@ -149,7 +149,10 @@ def make(campaign, run, compact_dir, dr_max):
     gun, bkg = sid == "gun", sid == "background"
     sig = (sid == "haa") & (adr < dr_max)
     tag = f"dR{dr_max:g}".replace(".", "p")
-    out = os.path.join(d, "report")
+    # WP threshold from background objects with ET >= thr_min_et (0 = all background)
+    thr_bkg = bkg & (pt >= thr_min_et)
+    note = f" (thr: bkg $E_T$≥{thr_min_et:g})" if thr_min_et > 0 else ""
+    out = os.path.join(d, "report" if thr_min_et <= 0 else f"report_thrET{thr_min_et:g}")
     os.makedirs(out, exist_ok=True)
     for ext in (".png", ".eps"):
         E.PLOT_EXT = ext
@@ -157,11 +160,12 @@ def make(campaign, run, compact_dir, dr_max):
                            ranges=[("_0to55", [0.0, 55.0]), ("_0to10", [0.0, 10.0])])
         for wp, wtag in WPS:
             plot_eff(out, f"eff_vs_pt_bkg{wtag}", pt, score,
-                     [("gun", gun), ("signal", sig), ("background", bkg)], bkg, wp,
-                     PT_EDGES, r"reco SC $E_T$ [GeV]", True)
+                     [("gun", gun), ("signal", sig), ("background", bkg)], thr_bkg, wp,
+                     PT_EDGES, r"reco SC $E_T$ [GeV]", True, note, "center right")
             plot_eff(out, f"eff_vs_dr_bkg{wtag}", adr, score,
-                     [("gun", gun), ("signal", sig)], bkg, wp,
-                     DR_EDGES, r"gen $\Delta R$(e, e)", False)
+                     [("gun", gun), ("signal", sig)], thr_bkg, wp,
+                     DR_EDGES, r"gen $\Delta R$(e, e)", False, note)
+        E.plot_9curve(out, pt, score, gun, sig, bkg, run, thr_mask=thr_bkg)
         E.plot_signal_pred_1d(out, a_mass[sig], m_pred[sig], run)
         os.replace(os.path.join(out, "mass_pred_dist_signal" + ext),
                    os.path.join(out, f"mass_pred_dist_signal_{tag}{ext}"))
@@ -176,6 +180,8 @@ def main():
     ap.add_argument("--campaign", required=True, help="e.g. dr0p2_v1")
     ap.add_argument("--eval-compact-dir", required=True, help="e.g. compact_dr0p2_eval (under /eos/.../4l)")
     ap.add_argument("--signal-dr-max", type=float, default=0.2)
+    ap.add_argument("--thr-min-et", type=float, default=0.0,
+                    help="set the WP threshold from background with ET >= this (e.g. the training cut); 0 = all")
     ap.add_argument("runs", nargs="*")
     a = ap.parse_args()
     runs = a.runs or sorted(os.path.basename(os.path.dirname(p)) for p in
@@ -183,7 +189,7 @@ def main():
     if not runs:
         print("no evaluated runs found"); return
     for r in runs:
-        make(a.campaign, r, a.eval_compact_dir, a.signal_dr_max)
+        make(a.campaign, r, a.eval_compact_dir, a.signal_dr_max, a.thr_min_et)
 
 
 if __name__ == "__main__":

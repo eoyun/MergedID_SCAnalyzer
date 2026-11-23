@@ -86,10 +86,11 @@ def _eff_vs_et(pt, sel_mask, passed):
     return np.asarray(x), np.asarray(y), np.asarray(ye), np.asarray(xe)
 
 
-def plot_9curve(out, pt, score, gun, haa, bkg, tag, figsize=(9, 8), legend_right=False):
+def plot_9curve(out, pt, score, gun, haa, bkg, tag, figsize=(9, 8), legend_right=False, thr_mask=None):
     plt.figure(figsize=figsize)
     for wp, color in WPS:
-        thr = np.quantile(score[bkg], 1.0 - wp / 100.0)   # global WP threshold from bkg
+        # global WP threshold from background (or from a background subset, e.g. ET >= cut)
+        thr = np.quantile(score[bkg if thr_mask is None else thr_mask], 1.0 - wp / 100.0)
         passed = score >= thr
         for mask, ls, mk, lbl in [(bkg, ":", "s", "bkg fake"),
                                    (gun, "-", "o", "gun eff"),
