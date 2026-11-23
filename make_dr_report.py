@@ -16,6 +16,7 @@ Written to runs/<campaign>_eval/<run>/report/ (PNG + EPS):
   eff_vs_pt_bkg{2p5,05,10}                       gun eff, signal eff, bkg fake rate vs SC ET
   eff_vs_dr_bkg{2p5,05,10}                       gun eff, signal eff vs gen dR
   mass_pred_dist_signal_dR<max>                  H->AA predicted-mass distribution per mass point
+  eff_vs_mass_bkg*, eff_et_vs_mass_bkg*, et_vs_mass_counts   (--vs-mass)
   eff_vs_{pt,dr}_bkg*_msplit<cut>                (--mass-split) particle gun split at m_A < / >= cut
 
 Usage:
@@ -43,6 +44,10 @@ PT_EDGES = np.asarray(PT_BIN_EDGES_WITH_OVERFLOW, dtype=np.float64)
 # 1,2,...,9 x 10^n edges from 1e-4 up to 0.1, then 0.2 (log x axis)
 DR_EDGES = np.array(sorted({round(k * 10.0 ** e, 6) for e in (-4, -3, -2) for k in range(1, 10)} | {0.1, 0.2}))
 MIN_DENOM = 20
+# --vs-mass: true m_A bins (gun, continuous) and ET bins for the 2D maps
+MASS_EDGES = np.array([0.0, 0.2, 0.4, 0.8, 1.2, 2.0, 3.0, 4.0, 6.0, 8.0, 10.0, 12.0])
+SIG_POINTS = (0.4, 1.0, 2.0, 5.0, 10.0)
+ET2D_EDGES = np.array([20, 30, 50, 70, 100, 150, 200, 300, 500, 1000, 3000], dtype=float)
 STYLE = {"gun": ("particle gun", "tab:blue", "o", "-"),
          "signal": ("signal (H→AA)", "tab:green", "^", "-"),
          "background": ("background fake rate", "tab:red", "s", "--"),
@@ -138,7 +143,94 @@ def plot_eff(out, fname, x, score, masks, bkg, wp, edges, xlabel, logx, thr_note
     plt.savefig(os.path.join(out, fname + E.PLOT_EXT)); plt.close()
 
 
-def make(campaign, run, compact_dir, dr_max, thr_min_et=0.0, mass_split=None):
+def nominal_point(a_mass):
+    """H->AA true m_A (small spread) -> nearest nominal mass point."""
+    pts = np.asarray(SIG_POINTS)
+    return pts[np.argmin(np.abs(np.log(a_mass[:, None] / pts[None, :])), axis=1)]
+
+
+def plot_eff_vs_mass(out, fname, score, a_mass, gun, sig, thr, wp, thr_note):
+    passed = score >= thr
+    plt.figure(figsize=(9, 6.5))
+    xs, ys, ye, xe = eff_curve(a_mass, gun, passed, MASS_EDGES)
+    lab, col, mk, ls = STYLE["gun"]
+    plt.errorbar(xs, ys, yerr=ye, xerr=xe, ls=ls, marker=mk, ms=4, lw=1.6, color=col,
+                 capsize=2, elinewidth=0.8, label=lab)
+    nom = nominal_point(np.where(sig, a_mass, 1.0))
+    px, py, pe = [], [], []
+    for m0 in SIG_POINTS:
+        sel = sig & (nom == m0)
+        n = int(sel.sum())
+        if n >= MIN_DENOM:
+            e = float(passed[sel].mean())
+            px.append(m0); py.append(e); pe.append(np.sqrt(max(e * (1 - e), 0.0) / n))
+    lab, col, mk, _ = STYLE["signal"]
+    plt.errorbar(px, py, yerr=pe, ls="none", marker=mk, ms=9, color=col, capsize=3,
+                 label=lab + " (nominal $m_A$ points)")
+    plt.xlim(0.0, MASS_EDGES[-1]); plt.ylim(0.0, 1.05)
+    plt.xlabel("true $m_A$ [GeV]"); plt.ylabel("efficiency")
+    plt.grid(True, alpha=0.3)
+    plt.legend(title=f"bkg fake-rate WP {wp:g}%{thr_note}", loc="lower right")
+    cms_label()
+    plt.savefig(os.path.join(out, fname + E.PLOT_EXT)); plt.close()
+
+
+def _grid(pt, ymass, sel, val=None):
+    """(ET x mass) bin counts and, if val given, mean(val) per bin (NaN if n < MIN_DENOM)."""
+    rng = [ET2D_EDGES, MASS_EDGES]
+    n, _, _ = np.histogram2d(pt[sel], ymass[sel], bins=rng)
+    if val is None:
+        return n
+    k, _, _ = np.histogram2d(pt[sel], ymass[sel], bins=rng, weights=val[sel].astype(float))
+    with np.errstate(invalid="ignore", divide="ignore"):
+        m = k / n
+    m[n < MIN_DENOM] = np.nan
+    return m
+
+
+def _panel(ax, z, title, cmap, vmin=None, vmax=None, fmt=None, norm=None):
+    X, Y = np.meshgrid(ET2D_EDGES, MASS_EDGES, indexing="ij")
+    pc = ax.pcolormesh(X, Y, np.ma.masked_invalid(z), cmap=cmap, vmin=vmin, vmax=vmax, norm=norm,
+                       shading="flat")
+    ax.set_xscale("log"); ax.set_xlabel(r"reco SC $E_T$ [GeV]"); ax.set_ylabel("true $m_A$ [GeV]")
+    ax.text(1.0, 1.01, title, transform=ax.transAxes, ha="right", va="bottom", fontsize=13)
+    if fmt:
+        for i in range(z.shape[0]):
+            for j in range(z.shape[1]):
+                if np.isfinite(z[i, j]):
+                    ax.text(np.sqrt(ET2D_EDGES[i] * ET2D_EDGES[i + 1]),
+                            0.5 * (MASS_EDGES[j] + MASS_EDGES[j + 1]), fmt(z[i, j]),
+                            ha="center", va="center", fontsize=8)
+    return pc
+
+
+def plot_2d_counts(out, pt, a_mass, gun, sig):
+    from matplotlib.colors import LogNorm
+    nom = nominal_point(np.where(sig, a_mass, 1.0))
+    fig, ax = plt.subplots(1, 2, figsize=(16, 6.5))
+    for a, z, t in ((ax[0], _grid(pt, a_mass, gun), "particle gun"),
+                    (ax[1], _grid(pt, nom, sig), "signal (H→AA), nominal $m_A$")):
+        z = np.where(z > 0, z, np.nan)
+        pc = _panel(a, z, t, "viridis", norm=LogNorm(vmin=1, vmax=np.nanmax(z)),
+                    fmt=lambda v: f"{v:.0f}")
+        fig.colorbar(pc, ax=a, label="objects")
+    cms_label(ax[0])
+    fig.tight_layout(); fig.savefig(os.path.join(out, "et_vs_mass_counts" + E.PLOT_EXT)); plt.close(fig)
+
+
+def plot_2d_eff(out, fname, pt, a_mass, score, gun, sig, thr, wp, thr_note):
+    passed = score >= thr
+    nom = nominal_point(np.where(sig, a_mass, 1.0))
+    fig, ax = plt.subplots(1, 2, figsize=(16, 6.5))
+    for a, z, t in ((ax[0], _grid(pt, a_mass, gun, passed), "particle gun"),
+                    (ax[1], _grid(pt, nom, sig, passed), "signal (H→AA), nominal $m_A$")):
+        pc = _panel(a, z, f"{t}, WP {wp:g}%{thr_note}", "RdYlGn", 0.0, 1.0, fmt=lambda v: f"{v:.2f}")
+        fig.colorbar(pc, ax=a, label="efficiency")
+    cms_label(ax[0])
+    fig.tight_layout(); fig.savefig(os.path.join(out, fname + E.PLOT_EXT)); plt.close(fig)
+
+
+def make(campaign, run, compact_dir, dr_max, thr_min_et=0.0, mass_split=None, vs_mass=False):
     d = os.path.join(BASE, "runs", f"{campaign}_eval", run)
     det = "eb" if "_eb" in run else "ee"
     compact = os.path.join(BASE, compact_dir, f"eval_{det}.h5")
@@ -182,6 +274,12 @@ def make(campaign, run, compact_dir, dr_max, thr_min_et=0.0, mass_split=None):
                          thr_bkg, wp, PT_EDGES, r"reco SC $E_T$ [GeV]", True, note, "center right", c)
                 plot_eff(out, f"eff_vs_dr_bkg{wtag}{mtag}", adr, score, ms, thr_bkg, wp,
                          DR_EDGES, r"gen $\Delta R$(e, e)", True, note, "lower right", c)
+        if vs_mass:
+            plot_2d_counts(out, pt, a_mass, gun, sig)
+            for wp, wtag in WPS:
+                thr = np.quantile(score[thr_bkg], 1.0 - wp / 100.0)
+                plot_eff_vs_mass(out, f"eff_vs_mass_bkg{wtag}", score, a_mass, gun, sig, thr, wp, note)
+                plot_2d_eff(out, f"eff_et_vs_mass_bkg{wtag}", pt, a_mass, score, gun, sig, thr, wp, note)
         E.plot_9curve(out, pt, score, gun, sig, bkg, run, thr_mask=thr_bkg)
         E.plot_signal_pred_1d(out, a_mass[sig], m_pred[sig], run)
         os.replace(os.path.join(out, "mass_pred_dist_signal" + ext),
@@ -201,6 +299,8 @@ def main():
                     help="set the WP threshold from background with ET >= this (e.g. the training cut); 0 = all")
     ap.add_argument("--mass-split", type=float, default=None,
                     help="also draw eff vs pT / dR with the particle gun split at m_A < / >= this (GeV)")
+    ap.add_argument("--vs-mass", action="store_true",
+                    help="also draw eff vs true m_A, and (ET x m_A) count / efficiency maps")
     ap.add_argument("runs", nargs="*")
     a = ap.parse_args()
     runs = a.runs or sorted(os.path.basename(os.path.dirname(p)) for p in
@@ -208,7 +308,7 @@ def main():
     if not runs:
         print("no evaluated runs found"); return
     for r in runs:
-        make(a.campaign, r, a.eval_compact_dir, a.signal_dr_max, a.thr_min_et, a.mass_split)
+        make(a.campaign, r, a.eval_compact_dir, a.signal_dr_max, a.thr_min_et, a.mass_split, a.vs_mass)
 
 
 if __name__ == "__main__":
