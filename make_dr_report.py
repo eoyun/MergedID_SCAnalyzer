@@ -16,6 +16,7 @@ Written to runs/<campaign>_eval/<run>/report/ (PNG + EPS):
   eff_vs_pt_bkg{2p5,05,10}                       gun eff, signal eff, bkg fake rate vs SC ET
   eff_vs_dr_bkg{2p5,05,10}                       gun eff, signal eff vs gen dR
   mass_pred_dist_signal_dR<max>                  H->AA predicted-mass distribution per mass point
+  collapse_dr_by_{mass,et}_bkg*                  (--collapse) gun eff vs dR per m_A / ET slice
   eff_vs_mass_allWP, eff_vs_mass_bkg*, eff_et_vs_mass_bkg*, et_vs_mass_counts   (--vs-mass)
   eff_vs_{pt,dr}_bkg*_msplit<cut>                (--mass-split) particle gun split at m_A < / >= cut
 
@@ -203,6 +204,30 @@ def plot_eff_vs_mass_allwp(out, score, a_mass, gun, sig, thrs, thr_note):
     plt.savefig(os.path.join(out, "eff_vs_mass_allWP" + E.PLOT_EXT)); plt.close()
 
 
+# --collapse: gun eff vs gen dR, one curve per true-m_A bin / per ET slice
+COLLAPSE_MASS = [(0.1, 0.4), (0.4, 1.2), (1.2, 3.0), (3.0, 6.0), (6.0, 12.0), (12.0, 25.0), (25.0, 50.0)]
+COLLAPSE_ET = [(50, 100), (100, 200), (200, 500), (500, 1000), (1000, np.inf)]
+
+
+def plot_collapse(out, fname, x, score, base, groups, var, unit, thr, wp, thr_note, xlabel, cmap="viridis"):
+    passed = score >= thr
+    cols = plt.get_cmap(cmap)(np.linspace(0, 0.9, len(groups)))
+    plt.figure(figsize=(9, 6.5))
+    for (lo, hi), col in zip(groups, cols):
+        sel = base & (var >= lo) & (var < hi)
+        xs, ys, ye, xe = eff_curve(x, sel, passed, DR_EDGES)
+        if xs:
+            lab = f"{lo:g} ≤ {unit} < {hi:g}" if np.isfinite(hi) else f"{unit} ≥ {lo:g}"
+            plt.errorbar(xs, ys, yerr=ye, xerr=xe, ls="-", marker="o", ms=3.5, lw=1.4, color=col,
+                         capsize=1.5, elinewidth=0.7, label=lab)
+    plt.xscale("log"); plt.ylim(0.0, 1.05)
+    plt.xlabel(xlabel); plt.ylabel("particle gun efficiency")
+    plt.grid(True, alpha=0.3)
+    plt.legend(title=f"bkg fake-rate WP {wp:g}%{thr_note}", loc="lower left", fontsize=11)
+    cms_label()
+    plt.savefig(os.path.join(out, fname + E.PLOT_EXT)); plt.close()
+
+
 def _grid(pt, ymass, sel, val=None):
     """(ET x mass) bin counts and, if val given, mean(val) per bin (NaN if n < MIN_DENOM)."""
     rng = [ET2D_EDGES, MASS_EDGES]
@@ -258,7 +283,8 @@ def plot_2d_eff(out, fname, pt, a_mass, score, gun, sig, thr, wp, thr_note):
     fig.tight_layout(); fig.savefig(os.path.join(out, fname + E.PLOT_EXT)); plt.close(fig)
 
 
-def make(campaign, run, compact_dir, dr_max, thr_min_et=0.0, mass_split=None, vs_mass=False):
+def make(campaign, run, compact_dir, dr_max, thr_min_et=0.0, mass_split=None, vs_mass=False,
+         collapse=False):
     d = os.path.join(BASE, "runs", f"{campaign}_eval", run)
     det = "eb" if "_eb" in run else "ee"
     compact = os.path.join(BASE, compact_dir, f"eval_{det}.h5")
@@ -302,6 +328,16 @@ def make(campaign, run, compact_dir, dr_max, thr_min_et=0.0, mass_split=None, vs
                          thr_bkg, wp, PT_EDGES, r"reco SC $E_T$ [GeV]", True, note, "center right", c)
                 plot_eff(out, f"eff_vs_dr_bkg{wtag}{mtag}", adr, score, ms, thr_bkg, wp,
                          DR_EDGES, r"gen $\Delta R$(e, e)", True, note, "lower right", c)
+        if collapse:
+            for wp, wtag in WPS:
+                thr = np.quantile(score[thr_bkg], 1.0 - wp / 100.0)
+                # mass slices restricted to ET >= 50 (trained range); ET slices over all masses
+                plot_collapse(out, f"collapse_dr_by_mass_bkg{wtag}", adr, score, gun & (pt >= 50),
+                              COLLAPSE_MASS, a_mass, "$m_A$ [GeV]", thr, wp, note,
+                              r"gen $\Delta R$(e, e)   (particle gun, $E_T$≥50 GeV)")
+                plot_collapse(out, f"collapse_dr_by_et_bkg{wtag}", adr, score, gun,
+                              COLLAPSE_ET, pt, "$E_T$ [GeV]", thr, wp, note,
+                              r"gen $\Delta R$(e, e)   (particle gun)", cmap="plasma")
         if vs_mass:
             plot_2d_counts(out, pt, a_mass, gun, sig)
             plot_eff_vs_mass_allwp(out, score, a_mass, gun, sig,
@@ -331,6 +367,8 @@ def main():
                     help="also draw eff vs pT / dR with the particle gun split at m_A < / >= this (GeV)")
     ap.add_argument("--vs-mass", action="store_true",
                     help="also draw eff vs true m_A, and (ET x m_A) count / efficiency maps")
+    ap.add_argument("--collapse", action="store_true",
+                    help="also draw gun eff vs gen dR per m_A bin and per ET slice (boost collapse test)")
     ap.add_argument("runs", nargs="*")
     a = ap.parse_args()
     runs = a.runs or sorted(os.path.basename(os.path.dirname(p)) for p in
@@ -338,7 +376,7 @@ def main():
     if not runs:
         print("no evaluated runs found"); return
     for r in runs:
-        make(a.campaign, r, a.eval_compact_dir, a.signal_dr_max, a.thr_min_et, a.mass_split, a.vs_mass)
+        make(a.campaign, r, a.eval_compact_dir, a.signal_dr_max, a.thr_min_et, a.mass_split, a.vs_mass, a.collapse)
 
 
 if __name__ == "__main__":
