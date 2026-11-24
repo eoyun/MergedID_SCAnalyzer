@@ -22,9 +22,14 @@ from matplotlib.colors import LogNorm
 
 from pipeline.compact_manifest import load_compact_manifest
 from train_resnet_image_classifier import rebalance_manifest_class_weights, cms_label
-from train_multitask_cross_gun import mass_flat_log_factors
+from train_multitask_cross_gun import mass_flat_log_factors, flat_pt_mpt_factors
 
 COMPACT = "/eos/user/y/yeo/4l/compact_dr0p2_pt50/dr0p2_{det}.h5"
+
+
+NEW_LABEL = {"logm": "flattened (pT x log $m_A$)", "ptmpt": "flattened (pT and $m_A$/pT)"}
+SCHEME = "logm"
+X_EDGES = np.geomspace(1e-4, 0.3, 11)   # log(m/pT) bins, as train_multitask_cross_gun --mpt-edges default
 
 
 def weights(det, split, bins, min_count):
@@ -35,7 +40,10 @@ def weights(det, split, bins, min_count):
         pe = np.asarray(f.attrs["effective_pt_bin_edges"], dtype=np.float64)
     m = sm[split]
     me = np.geomspace(0.1, 50.0, bins + 1)
-    fac, _, _ = mass_flat_log_factors(m, am, me, pe, min_count)
+    if SCHEME == "logm":
+        fac, _, _ = mass_flat_log_factors(m, am, me, pe, min_count)
+    else:
+        fac, _, _ = flat_pt_mpt_factors(m, am, X_EDGES, pe, min_count)
     m2 = dict(m)
     m2["weight"] = (m["weight"] * fac).astype(np.float32)
     old, _ = rebalance_manifest_class_weights(m)
@@ -55,7 +63,7 @@ def plot_logm(out, det, d, split):
     jb = np.clip(np.digitize(d["a"][s], me) - 1, 0, len(me) - 2)
     plt.figure(figsize=(9, 6.5))
     for key, lab, col, ls in (("w_old", "original (pT-balanced)", "tab:gray", "--"),
-                              ("w_new", "flattened (pT x log $m_A$)", "tab:blue", "-")):
+                              ("w_new", NEW_LABEL[SCHEME], "tab:blue", "-")):
         w = d[key][s]
         h = np.bincount(jb, weights=w, minlength=len(me) - 1) / w.sum()
         ne = [neff(w[jb == j]) for j in range(len(me) - 1)]
@@ -68,6 +76,49 @@ def plot_logm(out, det, d, split):
     plt.legend(title=f"{det.upper()} {split}, particle gun", loc="lower right")
     cms_label()
     plt.savefig(os.path.join(out, f"weight_logm_{det}{EXT}")); plt.close()
+
+
+def plot_mpt(out, det, d, split):
+    s, xe = d["sig"], X_EDGES
+    x = d["a"][s] / np.maximum(d["pt"][s], 1e-6)
+    jb = np.clip(np.digitize(x, xe) - 1, 0, len(xe) - 2)
+    plt.figure(figsize=(9, 6.5))
+    for key, lab, col, ls in (("w_old", "original (pT-balanced)", "tab:gray", "--"),
+                              ("w_new", NEW_LABEL[SCHEME], "tab:blue", "-")):
+        w = d[key][s]
+        h = np.bincount(jb, weights=w, minlength=len(xe) - 1) / w.sum()
+        ne = [neff(w[jb == j]) for j in range(len(xe) - 1)]
+        plt.stairs(h, xe, lw=2.2, color=col, ls=ls, label=f"{lab}; min $n_{{eff}}$/bin = {min(ne):.0f}")
+    plt.axhline(1.0 / (len(xe) - 1), color="tab:red", lw=1, ls=":", label="perfectly flat")
+    plt.xscale("log"); plt.yscale("log"); plt.ylim(1e-3, 1.0)
+    plt.xlabel(r"true $m_A$ / reco SC $E_T$  (edge bins include overflow)")
+    plt.ylabel("gun weight fraction per bin")
+    plt.grid(True, alpha=0.3, which="both")
+    plt.legend(title=f"{det.upper()} {split}, particle gun", loc="lower right")
+    cms_label()
+    plt.savefig(os.path.join(out, f"weight_mpt_{det}{EXT}")); plt.close()
+
+
+def plot_2d_mpt(out, det, d, split):
+    s, xe = d["sig"], X_EDGES
+    x = np.clip(d["a"][s] / np.maximum(d["pt"][s], 1e-6), xe[0] * 1.0001, xe[-1] * 0.9999)
+    pe = d["pe"].copy(); pe[-1] = 3000.0; pe = pe[np.searchsorted(pe, 50.0):]
+    fig, ax = plt.subplots(1, 2, figsize=(16, 6.5))
+    zs = []
+    for key in ("w_old", "w_new"):
+        h, _, _ = np.histogram2d(np.clip(d["pt"][s], None, 2999.0), x, [pe, xe], weights=d[key][s])
+        zs.append(h / h.sum())
+    vmin = max(min(z[z > 0].min() for z in zs), 1e-6); vmax = max(z.max() for z in zs)
+    for a, z, lab in zip(ax, zs, ("original (pT-balanced)", NEW_LABEL[SCHEME])):
+        X, Y = np.meshgrid(pe, xe, indexing="ij")
+        pc = a.pcolormesh(X, Y, np.ma.masked_less_equal(z, 0), norm=LogNorm(vmin, vmax), cmap="viridis")
+        a.set_xscale("log"); a.set_yscale("log")
+        a.set_xlabel(r"reco SC $E_T$ [GeV]"); a.set_ylabel(r"$m_A$ / $E_T$")
+        a.text(1.0, 1.01, f"{det.upper()} {split} gun, {lab}", transform=a.transAxes,
+               ha="right", va="bottom", fontsize=13)
+        fig.colorbar(pc, ax=a, label="weight fraction")
+    cms_label(ax[0])
+    fig.tight_layout(); fig.savefig(os.path.join(out, f"weight_2d_mpt_{det}{EXT}")); plt.close(fig)
 
 
 def plot_pt(out, det, d, split):
@@ -102,7 +153,7 @@ def plot_2d(out, det, d, split):
         zs.append(h / h.sum())
     vmin = max(min(z[z > 0].min() for z in zs), 1e-6)
     vmax = max(z.max() for z in zs)
-    for a, z, lab in zip(ax, zs, ("original (pT-balanced)", "flattened (pT x log $m_A$)")):
+    for a, z, lab in zip(ax, zs, ("original (pT-balanced)", NEW_LABEL[SCHEME])):
         X, Y = np.meshgrid(pe, me, indexing="ij")
         pc = a.pcolormesh(X, Y, np.ma.masked_less_equal(z, 0), norm=LogNorm(vmin, vmax), cmap="viridis")
         a.set_xscale("log"); a.set_yscale("log")
@@ -118,13 +169,18 @@ EXT = ".png"
 
 
 def main():
-    global EXT
+    global EXT, SCHEME
     ap = argparse.ArgumentParser()
     ap.add_argument("--split", default="train", choices=("train", "val", "test"))
     ap.add_argument("--out", default="/eos/user/y/yeo/4l/runs/dr0p2_mflat_v1/weight_check")
     ap.add_argument("--min-count", type=int, default=20)
     ap.add_argument("--bins", type=int, default=9)
+    ap.add_argument("--scheme", choices=("logm", "ptmpt"), default="logm",
+                    help="logm = --mass-flat-log, ptmpt = --flat-pt-mpt (out default .../dr0p2_mptflat_v1/weight_check)")
     a = ap.parse_args()
+    SCHEME = a.scheme
+    if a.scheme == "ptmpt" and a.out == ap.get_default("out"):
+        a.out = "/eos/user/y/yeo/4l/runs/dr0p2_mptflat_v1/weight_check"
     os.makedirs(a.out, exist_ok=True)
     for det in ("eb", "ee"):
         d = weights(det, a.split, a.bins, a.min_count)
@@ -132,6 +188,9 @@ def main():
             plot_logm(a.out, det, d, a.split)
             plot_pt(a.out, det, d, a.split)
             plot_2d(a.out, det, d, a.split)
+            plot_mpt(a.out, det, d, a.split)
+            if SCHEME == "ptmpt":
+                plot_2d_mpt(a.out, det, d, a.split)
         print(f"[ok] {det} {a.split} -> {a.out}", flush=True)
 
 

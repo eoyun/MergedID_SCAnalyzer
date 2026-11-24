@@ -63,6 +63,40 @@ def mass_flat_log_factors(manifest, a_mass_all, m_edges, pt_edges, min_count=20)
     return fac, cf, cnt
 
 
+def flat_pt_mpt_factors(manifest, a_mass_all, x_edges, pt_edges, min_count=20, iters=200):
+    """Per-row multiplier so the gun weight is flat in BOTH reco pT (original pT-balanced
+    shares kept) and log(m_A / pT) (equal sum per x_edges bin), via iterative proportional
+    fitting on the (pT, m/pT) cell sums. Cells with < min_count gun objects keep their original
+    weight. m/pT outside x_edges goes to the edge bins. Background rows -> 1.
+    Returns (factor[rows], cell_factor[n_pt, n_x], cell_count)."""
+    am = a_mass_all[manifest["object_idx"]]
+    sig = (manifest["label"] == 1) & (am > 0)
+    pt = manifest["pt"].astype(np.float64)
+    npt, nx = len(pt_edges) - 1, len(x_edges) - 1
+    ib = np.clip(np.digitize(pt, pt_edges) - 1, 0, npt - 1)
+    x = np.where(sig, am / np.maximum(pt, 1e-6), 1.0)
+    jb = np.clip(np.digitize(x, x_edges) - 1, 0, nx - 1)
+    cell = ib * nx + jb
+    w = manifest["weight"].astype(np.float64)
+    ws = np.bincount(cell[sig], weights=w[sig], minlength=npt * nx).reshape(npt, nx)
+    cnt = np.bincount(cell[sig], minlength=npt * nx).reshape(npt, nx)
+    ok = (cnt >= min_count) & (ws > 0)
+    z = np.where(ok, ws, 0.0)
+    fixed = ws - z
+    row_t = ws.sum(1)
+    cols = z.sum(0) > 0
+    col_t = np.where(cols, row_t.sum() / max(cols.sum(), 1), 0.0)
+    for _ in range(iters):
+        c = z.sum(0)
+        z *= np.where(c > 0, np.clip(col_t - fixed.sum(0), 0, None) / np.where(c > 0, c, 1.0), 1.0)[None, :]
+        r = z.sum(1)
+        z *= np.where(r > 0, np.clip(row_t - fixed.sum(1), 0, None) / np.where(r > 0, r, 1.0), 1.0)[:, None]
+    cf = np.where(ok, z / np.where(ws > 0, ws, 1.0), 1.0)
+    fac = np.ones(len(w))
+    fac[sig] = cf.ravel()[cell[sig]]
+    return fac, cf, cnt
+
+
 def run_epoch(model, loader, device, a_mass_all, lam, optimizer=None):
     is_train = optimizer is not None
     model.train() if is_train else model.eval()
@@ -136,6 +170,10 @@ def parse_args():
                    help="multiply the gun weights so they are flat in log m_A (classification BCE); "
                         "default off = original pT-balanced weights")
     p.add_argument("--mass-flat-bins", type=int, default=9, help="log-m_A bins over [0.1, 50] GeV")
+    p.add_argument("--flat-pt-mpt", action="store_true",
+                   help="gun weights flat in both reco pT and log(m_A/pT) (IPF); default off")
+    p.add_argument("--mpt-edges", default="1e-4,0.3,10",
+                   help="log(m/pT) binning lo,hi,nbins for --flat-pt-mpt")
     p.add_argument("--mass-flat-min-count", type=int, default=20,
                    help="(pT, log m) cells with fewer gun objects are not re-weighted")
     return p.parse_args()
@@ -172,6 +210,26 @@ def main():
             print(f"[mass-flat-log] {s}: log-m weight share {np.round(sh / sh.sum(), 3).tolist()} "
                   f"(cells kept as-is: {int(((cnt > 0) & (cnt < args.mass_flat_min_count)).sum())})",
                   flush=True)
+    if args.flat_pt_mpt:
+        if args.mass_flat_log:
+            raise SystemExit("--flat-pt-mpt and --mass-flat-log are mutually exclusive")
+        lo, hi, nb = args.mpt_edges.split(",")
+        x_edges = np.geomspace(float(lo), float(hi), int(nb) + 1)
+        with h5py.File(args.compact, "r") as cf:
+            pt_edges_w = np.asarray(cf.attrs["effective_pt_bin_edges"], dtype=np.float64)
+        for s in ("train", "val", "test"):
+            man = split_manifests[s]
+            fac, cfac, cnt = flat_pt_mpt_factors(man, a_mass_all, x_edges, pt_edges_w,
+                                                 args.mass_flat_min_count)
+            man["weight"] = (man["weight"] * fac).astype(np.float32)
+            am_s = a_mass_all[man["object_idx"]]
+            sig_s = (man["label"] == 1) & (am_s > 0)
+            xs = am_s[sig_s] / np.maximum(man["pt"][sig_s], 1e-6)
+            sh = np.bincount(np.clip(np.digitize(xs, x_edges) - 1, 0, len(x_edges) - 2),
+                             weights=man["weight"][sig_s], minlength=len(x_edges) - 1)
+            print(f"[flat-pt-mpt] {s}: m/pT weight share {np.round(sh / sh.sum(), 3).tolist()} "
+                  f"factor range {cfac[cnt >= args.mass_flat_min_count].min():.3g}-"
+                  f"{cfac[cnt >= args.mass_flat_min_count].max():.3g}", flush=True)
     for s in ("train", "val", "test"):
         split_manifests[s], _ = rebalance_manifest_class_weights(split_manifests[s])
 
