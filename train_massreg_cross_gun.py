@@ -15,6 +15,18 @@ Outputs in --output-dir (PNG + EPS, CMS Private Work label, no titles):
   mass_pred_vs_true_linear_test_0to55, _0to10    true vs predicted m_A (test)
   mass_residual_vs_mass_test                     bias / resolution of (pred-true)/true vs true m_A
   training_history                               loss (train/val) and val MAE vs epoch
+
+Options (defaults reproduce the plain log-m_A trainer):
+  --target asinh [--asinh-m0 1.0]   regress y = asinh(m / m0) (linear near 0, log-like at high m,
+                                    allows negative masses) instead of log m
+  --dc-min-mass -2                  DOMAIN CONTINUATION (CMS EGM-20-001): add background single
+                                    electrons to TRAINING with random negative mass labels, uniform
+                                    in [dc_min, 0], weighted per pT bin to the gun's mass density near
+                                    0 (0.1-2 GeV), so the regressor has no edge at m = 0. Needs
+                                    --target asinh. --dc-count-factor sets how many electrons
+                                    (x the equal-density count). Validation/selection = gun only.
+  with --target asinh also: mass_response_lowmass_test (median / 16-84% of predicted vs true m_A,
+  gun) and the predicted-mass distribution of test background single electrons.
 """
 import argparse
 import csv
@@ -50,6 +62,23 @@ MASS_RANGES = [("_0to55", [0.0, 55.0]), ("_0to10", [0.0, 10.0])]
 MASS_BIN_EDGES = np.array([0.1, 0.2, 0.5, 1.0, 2.0, 3.0, 5.0, 7.5, 10.0, 15.0, 20.0, 30.0, 40.0, 50.0])
 
 
+TARGET = {"kind": "log", "m0": 1.0}   # set in main()
+
+
+def to_target(m):
+    m = np.asarray(m, dtype=np.float64)
+    if TARGET["kind"] == "asinh":
+        return np.arcsinh(m / TARGET["m0"]).astype(np.float32)
+    return np.log(m).astype(np.float32)
+
+
+def from_target(y):
+    y = np.asarray(y, dtype=np.float64)
+    if TARGET["kind"] == "asinh":
+        return TARGET["m0"] * np.sinh(y)
+    return np.exp(y)
+
+
 class MassRegModel(nn.Module):
     """Backbone (head = Identity -> pooled feature) + regression head -> log m_A [B]."""
     def __init__(self, backbone, feat_dim, dropout=0.1):
@@ -75,11 +104,47 @@ def gun_only(manifest, a_mass_all, max_objects=None, seed=0):
     return out
 
 
+def add_domain_continuation(man_full, man_gun, a_mass_all, m_label_all, dc_min, count_factor,
+                            pt_edges, seed=0):
+    """Append background (label 0) rows of `man_full` to the gun manifest with negative mass
+    labels ~ U[dc_min, 0] (written into m_label_all). Weight per pT bin = gun weight density
+    per GeV at 0.1-2 GeV in that bin x |dc_min|, shared equally by the chosen electrons."""
+    rng = np.random.default_rng(seed + 7)
+    npt = len(pt_edges) - 1
+    gb = np.clip(np.digitize(man_gun["pt"], pt_edges) - 1, 0, npt - 1)
+    near0 = a_mass_all[man_gun["object_idx"]] < 2.0
+    dens = np.bincount(gb[near0], weights=man_gun["weight"][near0].astype(np.float64), minlength=npt) / 1.9
+    bkg = np.nonzero(man_full["label"] == 0)[0]
+    bb = np.clip(np.digitize(man_full["pt"][bkg], pt_edges) - 1, 0, npt - 1)
+    bkg, bb = bkg[dens[bb] > 0], bb[dens[bb] > 0]
+    n_target = int(round(count_factor * len(man_gun["label"]) * abs(dc_min) / 49.9))
+    # stratified by pT bin: quota proportional to the gun near-0 density, >= 50 per bin
+    quota = np.maximum(np.round(n_target * dens / dens.sum()), 50 * (dens > 0)).astype(int)
+    pick = []
+    for i in np.nonzero(dens > 0)[0]:
+        cand = np.nonzero(bb == i)[0]
+        if len(cand) >= 20:             # too few electrons -> no continuation in this pT bin
+            pick.append(rng.choice(cand, size=min(quota[i], len(cand)), replace=False))
+    pick = np.sort(np.concatenate(pick))
+    rows, rb = bkg[pick], bb[pick]
+    n_in = np.bincount(rb, minlength=npt)
+    w = (dens[rb] * abs(dc_min) / n_in[rb]).astype(np.float32)
+    lab = rng.uniform(dc_min, 0.0, size=len(rows)).astype(np.float32)
+    m_label_all[man_full["object_idx"][rows]] = lab
+    dc = {k: v[rows] for k, v in man_full.items()}
+    dc["weight"] = w
+    covered = dens[n_in > 0].sum() / max(dens.sum(), 1e-300)
+    out = {k: np.concatenate([man_gun[k], dc[k]]) for k in man_gun}
+    print(f"[dc] {len(rows)} electrons, labels U[{dc_min:g},0]; dc/gun weight = {w.sum():.4f}; "
+          f"gun near-0 density covered by electron pT bins: {covered:.3f}", flush=True)
+    return out
+
+
 def weighted_mae(pred, target, weight):
     return (weight * (pred - target).abs()).sum() / weight.sum().clamp_min(1e-12)
 
 
-def run_epoch(model, loader, device, a_mass_all, optimizer=None):
+def run_epoch(model, loader, device, m_label_all, optimizer=None):
     is_train = optimizer is not None
     model.train() if is_train else model.eval()
     num = den = 0.0
@@ -89,8 +154,8 @@ def run_epoch(model, loader, device, a_mass_all, optimizer=None):
         points = batch["points"].to(device, non_blocking=True)
         mask = batch["mask"].to(device, non_blocking=True)
         weight = batch["weight"].to(device, non_blocking=True).float()
-        am = a_mass_all[batch["object_idx"].numpy()].astype(np.float32)   # all > 0 (gun only)
-        target = torch.from_numpy(mc.transform_mass(am).astype(np.float32)).to(device)
+        am = m_label_all[batch["object_idx"].numpy()].astype(np.float32)  # gun > 0, dc < 0
+        target = torch.from_numpy(to_target(am)).to(device)
         if is_train:
             optimizer.zero_grad(set_to_none=True)
         with torch.set_grad_enabled(is_train):
@@ -102,12 +167,70 @@ def run_epoch(model, loader, device, a_mass_all, optimizer=None):
         wsum = float(weight.sum().detach().cpu())
         num += float(loss.detach().cpu()) * wsum      # accumulate the epoch-level weighted mean
         den += wsum
-        P.append(mc.inv_transform(reg.detach().cpu().numpy()))
+        P.append(from_target(reg.detach().cpu().numpy()))
         T.append(am)
         W.append(batch["weight"].numpy())
         PT.append(batch["pt"].numpy())
     return {"loss": num / max(den, 1e-12), "m_pred": np.concatenate(P), "m_true": np.concatenate(T),
             "weight": np.concatenate(W), "pt": np.concatenate(PT)}
+
+
+@torch.no_grad()
+def predict(model, loader, device):
+    model.eval()
+    P, PT = [], []
+    for batch in loader:
+        reg = model(batch["image"].to(device, non_blocking=True),
+                    batch["points"].to(device, non_blocking=True),
+                    batch["mask"].to(device, non_blocking=True))
+        P.append(from_target(reg.cpu().numpy())); PT.append(batch["pt"].numpy())
+    return np.concatenate(P), np.concatenate(PT)
+
+
+RESP_EDGES = np.array([0.1, 0.2, 0.3, 0.5, 0.7, 1.0, 1.5, 2.0, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0, 12.0])
+
+
+def response_rows(m_true, m_pred):
+    rows = []
+    for lo, hi in zip(RESP_EDGES[:-1], RESP_EDGES[1:]):
+        s = (m_true >= lo) & (m_true < hi)
+        if s.sum() < 20:
+            continue
+        q = np.quantile(m_pred[s], [0.16, 0.5, 0.84])
+        rows.append({"lo": float(lo), "hi": float(hi), "n": int(s.sum()), "q16": float(q[0]),
+                     "median": float(q[1]), "q84": float(q[2]), "frac_neg": float((m_pred[s] < 0).mean())})
+    return rows
+
+
+def plot_response(out, rows, m_true, m_pred, bkg_pred, dc_min):
+    fig, ax = plt.subplots(1, 2, figsize=(16, 6.5))
+    x = [0.5 * (r["lo"] + r["hi"]) for r in rows]
+    a = ax[0]
+    a.fill_between(x, [r["q16"] for r in rows], [r["q84"] for r in rows], color="tab:blue", alpha=0.25,
+                   label="particle gun 16-84%")
+    a.plot(x, [r["median"] for r in rows], "o-", color="tab:blue", label="particle gun median")
+    a.plot([dc_min if dc_min < 0 else 0.0, 12], [dc_min if dc_min < 0 else 0.0, 12], "r--", lw=1, label="pred = true")
+    a.axhline(0, color="gray", lw=0.8)
+    if dc_min < 0:
+        a.axvspan(dc_min, 0, color="gray", alpha=0.15, label="domain continuation (training)")
+    a.set_xlim(min(dc_min, 0.0), 12); a.set_ylim(min(dc_min, 0.0) - 1, 13)
+    a.set_xlabel("true $m_A$ [GeV]"); a.set_ylabel("predicted $m_A$ [GeV]")
+    a.grid(True, alpha=0.3); a.legend(loc="upper left")
+    a = ax[1]
+    lo = min(dc_min, 0.0) - 2
+    bins = np.linspace(lo, 15, 69)
+    for sel, lab, col in ((m_true < 1.0, "particle gun, true $m_A$ < 1 GeV", "tab:blue"),
+                          ((m_true >= 1.0) & (m_true < 3.0), "particle gun, 1-3 GeV", "tab:green")):
+        a.hist(np.clip(m_pred[sel], lo, 15), bins=bins, density=True, histtype="step", lw=2, color=col,
+               label=f"{lab} (pred<0: {(m_pred[sel] < 0).mean():.2f})")
+    if len(bkg_pred):
+        a.hist(np.clip(bkg_pred, lo, 15), bins=bins, density=True, histtype="step", lw=2, color="tab:red",
+               label=f"background single e (pred<0: {(bkg_pred < 0).mean():.2f})")
+    a.axvline(0, color="gray", lw=0.8)
+    a.set_xlabel("predicted $m_A$ [GeV]"); a.set_ylabel("a.u."); a.grid(True, alpha=0.3)
+    a.legend(loc="upper right", fontsize=11)
+    cms_label(ax[0])
+    fig.tight_layout(); fig.savefig(os.path.join(out, "mass_response_lowmass_test" + E.PLOT_EXT)); plt.close(fig)
 
 
 def binned_residuals(m_true, m_pred, edges=MASS_BIN_EDGES):
@@ -176,6 +299,14 @@ def parse_args():
     p.add_argument("--num-workers", type=int, default=8)
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--max-objects", type=int, default=None, help="debug: cap objects per split")
+    p.add_argument("--target", choices=("log", "asinh"), default="log")
+    p.add_argument("--asinh-m0", type=float, default=1.0, help="GeV, for --target asinh")
+    p.add_argument("--dc-min-mass", type=float, default=0.0,
+                   help="domain continuation lower mass (< 0 enables, e.g. -2); needs --target asinh")
+    p.add_argument("--dc-count-factor", type=float, default=2.0,
+                   help="number of DC electrons = factor x (gun count x |dc_min| / 49.9)")
+    p.add_argument("--test-bkg-cap", type=int, default=100000,
+                   help="test background electrons scored for the predicted-mass plot (asinh only)")
     p.add_argument("--resume-eos-dir", default=None)
     return p.parse_args()
 
@@ -191,19 +322,38 @@ def main():
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     nworkers = resolve_num_workers(args.num_workers)
 
+    TARGET["kind"], TARGET["m0"] = args.target, args.asinh_m0
+    if args.dc_min_mass < 0 and args.target != "asinh":
+        raise SystemExit("--dc-min-mass needs --target asinh (negative masses)")
     file_entries, split_manifests, _ = load_compact_manifest(args.compact)
     with h5py.File(args.compact, "r") as cf:
         a_mass_all = cf["a_mass"][:].astype(np.float32)
+        pt_edges_c = np.asarray(cf.attrs["effective_pt_bin_edges"], dtype=np.float64)
+    m_label_all = a_mass_all.copy()            # regression label per compact row (dc rows < 0)
+    full = {s: dict(split_manifests[s]) for s in ("train", "val", "test")}
     for s in ("train", "val", "test"):
         split_manifests[s] = gun_only(split_manifests[s], a_mass_all, args.max_objects, args.seed)
         print(f"[{s}] gun objects: {len(split_manifests[s]['label'])}", flush=True)
+    if args.dc_min_mass < 0:
+        split_manifests["train"] = add_domain_continuation(
+            full["train"], split_manifests["train"], a_mass_all, m_label_all, args.dc_min_mass,
+            args.dc_count_factor, pt_edges_c, args.seed)
+    test_bkg = None
+    if args.target == "asinh" and args.test_bkg_cap > 0:
+        ft = full["test"]
+        idx = np.nonzero(ft["label"] == 0)[0]
+        if len(idx) > args.test_bkg_cap:
+            idx = np.sort(np.random.default_rng(args.seed + 11).choice(idx, args.test_bkg_cap, replace=False))
+        test_bkg = {k: v[idx] for k, v in ft.items()}
+        test_bkg["weight"] = np.ones(len(idx), dtype=np.float32)
 
     def ds(split):
-        img = DetectorObjectDataset(detector, file_entries, split_manifests[split],
+        man = split if isinstance(split, dict) else split_manifests[split]
+        img = DetectorObjectDataset(detector, file_entries, man,
                                     track_types=track_types, include_es=include_es,
                                     include_track=False)
         trk = TrackPointCloudDataset(detector=detector, file_entries=file_entries,
-                                     manifest=split_manifests[split],
+                                     manifest=man,
                                      max_points=args.max_points, track_types=track_types)
         return CombinedDataset(img, trk)
     kw = dict(batch_size=args.batch_size, num_workers=nworkers,
@@ -246,8 +396,8 @@ def main():
             print(f"[resume] from epoch {rck.get('epoch')} -> start {start_epoch}", flush=True)
 
     for epoch in range(start_epoch, args.epochs + 1):
-        tr = run_epoch(model, train_loader, device, a_mass_all, opt)
-        va = run_epoch(model, val_loader, device, a_mass_all, None)
+        tr = run_epoch(model, train_loader, device, m_label_all, opt)
+        va = run_epoch(model, val_loader, device, m_label_all, None)
         vm = mc.regression_metrics(va["m_true"], va["m_pred"])
         sched.step(va["loss"])
         hist.append({"epoch": epoch, "train_loss": tr["loss"], "val_loss": va["loss"],
@@ -271,20 +421,33 @@ def main():
                 _r.push(args.resume_eos_dir, best_path)
 
     model.load_state_dict(torch.load(best_path, map_location=device)["model_state_dict"])
-    val = run_epoch(model, val_loader, device, a_mass_all, None)
-    test = run_epoch(model, test_loader, device, a_mass_all, None)
+    val = run_epoch(model, val_loader, device, m_label_all, None)
+    test = run_epoch(model, test_loader, device, m_label_all, None)
 
     rows = binned_residuals(test["m_true"], test["m_pred"])
+    resp, bkg_pred = None, np.array([])
+    if args.target == "asinh":
+        if test_bkg is not None:
+            bkg_pred, bkg_pt = predict(model, DataLoader(ds(test_bkg), shuffle=False, **kw), device)
+        resp = response_rows(test["m_true"], test["m_pred"])
     for ext in (".png", ".eps"):
         E.PLOT_EXT = ext
         E.plot_mass_linear(str(output_dir), test["m_true"], test["m_pred"], "",
                            "mass_pred_vs_true_linear_test", ranges=MASS_RANGES)
         plot_residual(str(output_dir), rows)
         plot_history(str(output_dir), hist)
+        if resp is not None:
+            plot_response(str(output_dir), resp, test["m_true"], test["m_pred"], bkg_pred, args.dc_min_mass)
 
     metrics = {"test_loss_weighted_mae_logm": test["loss"],
                **{f"mass_{k}": v for k, v in mc.regression_metrics(test["m_true"], test["m_pred"]).items()},
-               "mass_per_bin": rows, "best_val_loss": best}
+               "mass_per_bin": rows, "best_val_loss": best,
+               "target": args.target, "asinh_m0": args.asinh_m0, "dc_min_mass": args.dc_min_mass}
+    if resp is not None:
+        metrics["response_lowmass"] = resp
+    if len(bkg_pred):
+        metrics["bkg_single_e"] = {"n": int(len(bkg_pred)), "frac_pred_neg": float((bkg_pred < 0).mean()),
+                                   "pred_quantiles_2_16_50_84_98": np.quantile(bkg_pred, [.02, .16, .5, .84, .98]).tolist()}
     with (output_dir / "test_metrics.json").open("w") as fh:
         json.dump(metrics, fh, indent=2)
     with (output_dir / "history.json").open("w") as fh:
