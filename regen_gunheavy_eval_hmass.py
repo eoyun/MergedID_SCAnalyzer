@@ -14,6 +14,9 @@ Usage: regen_gunheavy_eval_hmass.py [--hmass 2000] [--eps] [--compact-dir DIR] [
        default dirs: runs/gunheavy_v1_eval/*/
        --compact-dir compact_dr0p2_eval  -> eval compact <DIR>/eval_{eb,ee}.h5 (default: gunheavy eval compact)
 Mass-regression-only evals (npz without `score`) get only mass_pred_dist_signal.
+With --compact-dir (dr0p2-style eval compact with a gen-dR cache) multitask runs also get
+eff_vs_dr_bkg{2p5,05,10} (thr from all bkg) and eff_vs_dr_bkg*_thrET50 (thr from bkg ET>=50),
+gun + H->AA of that H mass, drawn with make_dr_report.plot_eff.
 """
 import glob
 import json
@@ -27,6 +30,7 @@ import eval_gunheavy as E
 from pipeline.compact_manifest import load_compact_manifest
 
 RUNS = "/eos/user/y/yeo/4l/runs/gunheavy_v1_eval"
+WITH_DR = False   # set by --compact-dir
 COMPACT = "/eos/user/y/yeo/4l/compact_gunheavy_eval/gunheavy_eval_{det}.h5"
 CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".hmass_cache.json")
 
@@ -103,6 +107,17 @@ def redo(d, hmass):
         E.plot_score_dist(out, score, gun, haa_sel, bkg)
         aucs = E.plot_roc(out, score, gun, haa_sel, bkg)
         auc_txt = f"AUC haa(H{int(hmass)})={aucs.get('signal (H→AA)'):.4f}"
+        if WITH_DR:
+            import make_dr_report as M
+            compact = COMPACT.format(det=_detector(name))
+            cache = compact.replace(".h5", "_adr.npy")
+            adr = M.build_adr(compact, _detector(name), cache)[M.loader_order(compact)]
+            for wp, wtag in M.WPS:
+                for thr_sel, suf, note in ((bkg, "", ""),
+                                           (bkg & (pt >= 50), "_thrET50", " (thr: bkg $E_T$≥50)")):
+                    M.plot_eff(out, f"eff_vs_dr_bkg{wtag}{suf}", adr, score,
+                               [("gun", gun), ("signal", haa_sel)], thr_sel, wp,
+                               M.DR_EDGES, r"gen $\Delta R$(e, e)", True, note)
     hs, cnt = np.unique(h_of_row[haa], return_counts=True)
     print(f"[ok] {name}: haa by H mass {dict(zip(hs.astype(int).tolist(), cnt.tolist()))} -> kept "
           f"{int(haa_sel.sum())} | {auc_txt}", flush=True)
@@ -114,8 +129,9 @@ def main():
     hmass = 2000.0
     if "--hmass" in args:
         i = args.index("--hmass"); hmass = float(args[i + 1]); del args[i:i + 2]
-    global COMPACT
+    global COMPACT, WITH_DR
     if "--compact-dir" in args:
+        WITH_DR = True
         i = args.index("--compact-dir")
         COMPACT = f"/eos/user/y/yeo/4l/{args[i + 1]}/eval_{{det}}.h5"; del args[i:i + 2]
     if "--eps" in args:
