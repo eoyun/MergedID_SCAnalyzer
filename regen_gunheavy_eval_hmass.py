@@ -10,8 +10,10 @@ file gives the H mass through the file attribute `sample_H_mass`.
 Gun and background are unchanged (the working-point threshold comes from background,
 so it is the same as in the full eval). Plots go to <eval_dir>/H<mass>/.
 
-Usage: regen_gunheavy_eval_hmass.py [--hmass 2000] [--eps] [eval_dir ...]
+Usage: regen_gunheavy_eval_hmass.py [--hmass 2000] [--eps] [--compact-dir DIR] [eval_dir ...]
        default dirs: runs/gunheavy_v1_eval/*/
+       --compact-dir compact_dr0p2_eval  -> eval compact <DIR>/eval_{eb,ee}.h5 (default: gunheavy eval compact)
+Mass-regression-only evals (npz without `score`) get only mass_pred_dist_signal.
 """
 import glob
 import json
@@ -74,18 +76,19 @@ def redo(d, hmass):
         return False
     name = os.path.basename(d.rstrip("/"))
     z = np.load(npz, allow_pickle=True)
-    score, pt, a_mass, m_pred = z["score"], z["pt"], z["a_mass"], z["m_pred"]
+    pt, a_mass, m_pred = z["pt"], z["a_mass"], z["m_pred"]
+    score = z["score"] if "score" in z.files else None
     sid = np.array([s.decode() if isinstance(s, (bytes, bytearray)) else str(s) for s in z["sample_id"]])
 
     oidx, raw, c_am, c_sid = compact_rows(_detector(name))
-    if len(oidx) != len(score) or not np.array_equal(c_sid[oidx], sid) \
+    if len(oidx) != len(a_mass) or not np.array_equal(c_sid[oidx], sid) \
             or not np.allclose(c_am[oidx], a_mass):
         raise RuntimeError(f"{name}: npz rows do not match the rebuilt compact order")
 
     haa = sid == "haa"
     files = raw[oidx]
     hm = h_mass_of_files(sorted(set(files[haa].tolist())))
-    h_of_row = np.full(len(score), np.nan)
+    h_of_row = np.full(len(a_mass), np.nan)
     h_of_row[haa] = [hm[p] for p in files[haa]]
 
     gun, bkg = sid == "gun", sid == "background"
@@ -93,13 +96,16 @@ def redo(d, hmass):
     out = os.path.join(d, f"H{int(hmass)}")
     os.makedirs(out, exist_ok=True)
     tag = f"{name} (H{int(hmass)})"
-    E.plot_9curve(out, pt, score, gun, haa_sel, bkg, tag)
     E.plot_signal_pred_1d(out, a_mass[haa_sel], m_pred[haa_sel], f"{tag} signal")
-    E.plot_score_dist(out, score, gun, haa_sel, bkg)
-    aucs = E.plot_roc(out, score, gun, haa_sel, bkg)
+    auc_txt = "mass-regression only"
+    if score is not None:
+        E.plot_9curve(out, pt, score, gun, haa_sel, bkg, tag)
+        E.plot_score_dist(out, score, gun, haa_sel, bkg)
+        aucs = E.plot_roc(out, score, gun, haa_sel, bkg)
+        auc_txt = f"AUC haa(H{int(hmass)})={aucs.get('signal (H→AA)'):.4f}"
     hs, cnt = np.unique(h_of_row[haa], return_counts=True)
     print(f"[ok] {name}: haa by H mass {dict(zip(hs.astype(int).tolist(), cnt.tolist()))} -> kept "
-          f"{int(haa_sel.sum())} | AUC haa(H{int(hmass)})={aucs.get('signal (H→AA)'):.4f}", flush=True)
+          f"{int(haa_sel.sum())} | {auc_txt}", flush=True)
     return True
 
 
@@ -108,6 +114,10 @@ def main():
     hmass = 2000.0
     if "--hmass" in args:
         i = args.index("--hmass"); hmass = float(args[i + 1]); del args[i:i + 2]
+    global COMPACT
+    if "--compact-dir" in args:
+        i = args.index("--compact-dir")
+        COMPACT = f"/eos/user/y/yeo/4l/{args[i + 1]}/eval_{{det}}.h5"; del args[i:i + 2]
     if "--eps" in args:
         args.remove("--eps"); E.PLOT_EXT = ".eps"
     dirs = args or sorted(glob.glob(RUNS + "/*/"))
