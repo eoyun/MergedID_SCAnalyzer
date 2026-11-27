@@ -17,6 +17,7 @@ Written to runs/<campaign>_eval/<run>/report/ (PNG + EPS):
   eff_vs_dr_bkg{2p5,05,10}                       gun eff, signal eff vs gen dR
   mass_pred_dist_signal_dR<max>                  H->AA predicted-mass distribution per mass point
   collapse_dr_by_{mass,et}_bkg*                  (--collapse) gun eff vs dR per m_A / ET slice
+  diagnostics/gun_eff_threshold_comparison_bkg*  training-test eff vs eval gun eff (two thresholds)
   eff_vs_mass_allWP, eff_vs_mass_bkg*, eff_et_vs_mass_bkg*, et_vs_mass_counts   (--vs-mass)
   eff_vs_{pt,dr}_bkg*_msplit<cut>                (--mass-split) particle gun split at m_A < / >= cut
 
@@ -228,6 +229,35 @@ def plot_collapse(out, fname, x, score, base, groups, var, unit, thr, wp, thr_no
     plt.savefig(os.path.join(out, fname + E.PLOT_EXT)); plt.close()
 
 
+def plot_threshold_diagnostics(d, campaign, run, pt, score, gun, bkg):
+    """<run>/diagnostics/gun_eff_threshold_comparison_bkg*: training-test signal efficiency
+    (runs/<campaign>/<run>/efficiency_vs_pt_test_bkg*_unw.json) vs eval gun efficiency with the
+    WP threshold from background ET >= 50 and from all background (ET >= 20)."""
+    out = os.path.join(d, "diagnostics")
+    os.makedirs(out, exist_ok=True)
+    train_dir = os.path.join(BASE, "runs", campaign, run)
+    for wp, wtag in WPS:
+        plt.figure(figsize=(9, 8))
+        jf = os.path.join(train_dir, f"efficiency_vs_pt_test_bkg{wtag}_unw.json")
+        if os.path.exists(jf):
+            import json
+            rows = [r for r in json.load(open(jf)) if r["class_name"] == "signal" and r["denom"] > 0]
+            x = [float(r["pt_low"]) if not np.isfinite(float(r["pt_high"])) else 0.5 * (float(r["pt_low"]) + float(r["pt_high"])) for r in rows]
+            plt.plot(x, [r["efficiency"] for r in rows], "o-", color="black", lw=2, label="training test: signal eff")
+        for sel, ls, mk, col, lab in ((bkg & (pt >= 50), "--", "s", "tab:blue", "bkg ET≥50"),
+                                      (bkg, ":", "^", "tab:red", "all bkg ET≥20")):
+            thr = np.quantile(score[sel], 1.0 - wp / 100.0)
+            xs, ys, _, _ = eff_curve(pt, gun, score >= thr, PT_EDGES)
+            plt.plot(xs, ys, ls=ls, marker=mk, color=col, label=f"eval gun eff, thr from {lab} ({thr:.3f})")
+        plt.xscale("log"); plt.ylim(0.0, 1.05)
+        plt.xlabel(r"reco SC $E_T$ [GeV]"); plt.ylabel("efficiency")
+        plt.grid(True, alpha=0.3)
+        plt.legend(title=f"bkg fake-rate WP {wp:g}%", loc="upper center", bbox_to_anchor=(0.5, -0.13), ncol=1)
+        cms_label()
+        plt.savefig(os.path.join(out, f"gun_eff_threshold_comparison_bkg{wtag}" + E.PLOT_EXT), bbox_inches="tight")
+        plt.close()
+
+
 def _grid(pt, ymass, sel, val=None):
     """(ET x mass) bin counts and, if val given, mean(val) per bin (NaN if n < MIN_DENOM)."""
     rng = [ET2D_EDGES, MASS_EDGES]
@@ -347,6 +377,7 @@ def make(campaign, run, compact_dir, dr_max, thr_min_et=0.0, mass_split=None, vs
                 plot_eff_vs_mass(out, f"eff_vs_mass_bkg{wtag}", score, a_mass, gun, sig, thr, wp, note)
                 plot_2d_eff(out, f"eff_et_vs_mass_bkg{wtag}", pt, a_mass, score, gun, sig, thr, wp, note)
         E.plot_9curve(out, pt, score, gun, sig, bkg, run, thr_mask=thr_bkg)
+        plot_threshold_diagnostics(d, campaign, run, pt, score, gun, bkg)
         E.plot_signal_pred_1d(out, a_mass[sig], m_pred[sig], run)
         os.replace(os.path.join(out, "mass_pred_dist_signal" + ext),
                    os.path.join(out, f"mass_pred_dist_signal_{tag}{ext}"))
