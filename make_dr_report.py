@@ -40,7 +40,7 @@ from train_resnet_image_classifier import cms_label
 from pipeline.compact_manifest import load_compact_manifest
 from build_event_level_weights import PT_BIN_EDGES_WITH_OVERFLOW
 
-BASE = "/eos/user/y/yeo/4l"
+BASE = os.environ.get("EVAL_BASE", "/eos/user/y/yeo/4l")   # EVAL_BASE = local mirror on Condor
 WPS = [(2.5, "2p5"), (5.0, "05"), (10.0, "10")]
 PT_EDGES = np.asarray(PT_BIN_EDGES_WITH_OVERFLOW, dtype=np.float64)
 # 1,2,...,9 x 10^n edges from 1e-4 up to 0.1, then 0.2 (log x axis)

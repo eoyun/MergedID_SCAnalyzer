@@ -133,7 +133,7 @@ def main():
     if "--compact-dir" in args:
         WITH_DR = True
         i = args.index("--compact-dir")
-        COMPACT = f"/eos/user/y/yeo/4l/{args[i + 1]}/eval_{{det}}.h5"; del args[i:i + 2]
+        COMPACT = os.environ.get("EVAL_BASE", "/eos/user/y/yeo/4l") + f"/{args[i + 1]}/eval_{{det}}.h5"; del args[i:i + 2]
     if "--eps" in args:
         args.remove("--eps"); E.PLOT_EXT = ".eps"
     dirs = args or sorted(glob.glob(RUNS + "/*/"))

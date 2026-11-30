@@ -17,11 +17,14 @@ Run types:
 | step | what | multitask | massreg | where it runs |
 |---|---|---|---|---|
 | 1 | score the eval compact | `condor/run_gun_eval.sh` -> `eval_gunheavy.py` | `condor/run_massreg_eval.sh` -> `eval_massreg.py` | Condor GPU |
-| 2 | WP / dR / mass reports | `make_dr_report.py --mass-split 10 --vs-mass --collapse`, with `--thr-min-et 0` and `--thr-min-et 50` | – | login (from npz) |
-| 3 | H-mass subsets | `regen_gunheavy_eval_hmass.py --compact-dir compact_dr0p2_eval --hmass {250,750,2000}`, png and `--eps` | same command | login (from npz) |
+| 2 | WP / dR / mass reports | `make_dr_report.py --mass-split 10 --vs-mass --collapse`, with `--thr-min-et 0` and `--thr-min-et 50` | – | Condor CPU (`condor/eval_post.sub`) |
+| 3 | H-mass subsets | `regen_gunheavy_eval_hmass.py --compact-dir compact_dr0p2_eval --hmass {250,750,2000}`, png and `--eps` | same command | Condor CPU (same job) |
 | 4 | parity check | `comm` of file lists vs the reference run of the same type, for every folder | same | login |
 
 Condor txt line format (step 1): `<eval_compact_dir> <campaign> <det> <no_es 0|1> <run>`.
+Steps 2-3 run as one CPU job per run: `condor/run_eval_post.sh`, txt line
+`<eval_compact_dir> <campaign> <run> <multitask|massreg>`; inputs are copied to a local mirror
+(`EVAL_BASE`) and the output folders are copied back to EOS with xrdcp.
 Raise the job priority of eval jobs (`condor_prio -p 10`) so they take the slot of a finishing
 training job first.
 

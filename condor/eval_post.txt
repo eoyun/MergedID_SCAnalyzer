@@ -1,0 +1,6 @@
+compact_dr0p2_eval dr0p2_v1 cross_pt50_eb multitask
+compact_dr0p2_eval dr0p2_mflat_v1 cross_pt50_eb multitask
+compact_dr0p2_eval dr0p2_mflat_v1 cross_pt50_ee_noes multitask
+compact_dr0p2_eval massreg_dr0p2_v1 cross_pt50_eb massreg
+compact_dr0p2_eval massreg_dr0p2_v1 cross_pt50_ee_es massreg
+compact_dr0p2_eval massreg_dr0p2_v1 cross_pt50_ee_noes massreg
