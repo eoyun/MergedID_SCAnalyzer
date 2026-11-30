@@ -1,0 +1,165 @@
+JOB gate_mpt_eb condor/dag/gate.sub
+VARS gate_mpt_eb arguments="/eos/user/y/yeo/4l/runs/dr0p2_mptflat_v1/cross_pt50_eb/test_metrics.json"
+JOB eval_mpt_eb condor/dag/eval_gun.sub
+VARS eval_mpt_eb arguments="compact_dr0p2_eval dr0p2_mptflat_v1 eb 0 cross_pt50_eb"
+PRIORITY eval_mpt_eb 10
+JOB post_mpt_eb condor/dag/eval_post.sub
+VARS post_mpt_eb arguments="compact_dr0p2_eval dr0p2_mptflat_v1 cross_pt50_eb multitask"
+PARENT gate_mpt_eb CHILD eval_mpt_eb
+PARENT eval_mpt_eb CHILD post_mpt_eb
+RETRY eval_mpt_eb 2
+RETRY post_mpt_eb 2
+JOB gate_mpt_ees condor/dag/gate.sub
+VARS gate_mpt_ees arguments="/eos/user/y/yeo/4l/runs/dr0p2_mptflat_v1/cross_pt50_ee_es/test_metrics.json"
+JOB eval_mpt_ees condor/dag/eval_gun.sub
+VARS eval_mpt_ees arguments="compact_dr0p2_eval dr0p2_mptflat_v1 ee 0 cross_pt50_ee_es"
+PRIORITY eval_mpt_ees 10
+JOB post_mpt_ees condor/dag/eval_post.sub
+VARS post_mpt_ees arguments="compact_dr0p2_eval dr0p2_mptflat_v1 cross_pt50_ee_es multitask"
+PARENT gate_mpt_ees CHILD eval_mpt_ees
+PARENT eval_mpt_ees CHILD post_mpt_ees
+RETRY eval_mpt_ees 2
+RETRY post_mpt_ees 2
+JOB gate_mpt_een condor/dag/gate.sub
+VARS gate_mpt_een arguments="/eos/user/y/yeo/4l/runs/dr0p2_mptflat_v1/cross_pt50_ee_noes/test_metrics.json"
+JOB eval_mpt_een condor/dag/eval_gun.sub
+VARS eval_mpt_een arguments="compact_dr0p2_eval dr0p2_mptflat_v1 ee 1 cross_pt50_ee_noes"
+PRIORITY eval_mpt_een 10
+JOB post_mpt_een condor/dag/eval_post.sub
+VARS post_mpt_een arguments="compact_dr0p2_eval dr0p2_mptflat_v1 cross_pt50_ee_noes multitask"
+PARENT gate_mpt_een CHILD eval_mpt_een
+PARENT eval_mpt_een CHILD post_mpt_een
+RETRY eval_mpt_een 2
+RETRY post_mpt_een 2
+JOB gate_dc_eb_asinh condor/dag/gate.sub
+VARS gate_dc_eb_asinh arguments="/eos/user/y/yeo/4l/runs/massreg_dc_dr0p2_v1/cross_pt50_eb_asinh/test_metrics.json"
+JOB eval_dc_eb_asinh condor/dag/eval_massreg.sub
+VARS eval_dc_eb_asinh arguments="compact_dr0p2_eval massreg_dc_dr0p2_v1 eb 0 cross_pt50_eb_asinh"
+PRIORITY eval_dc_eb_asinh 10
+JOB post_dc_eb_asinh condor/dag/eval_post.sub
+VARS post_dc_eb_asinh arguments="compact_dr0p2_eval massreg_dc_dr0p2_v1 cross_pt50_eb_asinh massreg"
+PARENT gate_dc_eb_asinh CHILD eval_dc_eb_asinh
+PARENT eval_dc_eb_asinh CHILD post_dc_eb_asinh
+RETRY eval_dc_eb_asinh 2
+RETRY post_dc_eb_asinh 2
+JOB gate_dc_eb_dc1 condor/dag/gate.sub
+VARS gate_dc_eb_dc1 arguments="/eos/user/y/yeo/4l/runs/massreg_dc_dr0p2_v1/cross_pt50_eb_dc1/test_metrics.json"
+JOB eval_dc_eb_dc1 condor/dag/eval_massreg.sub
+VARS eval_dc_eb_dc1 arguments="compact_dr0p2_eval massreg_dc_dr0p2_v1 eb 0 cross_pt50_eb_dc1"
+PRIORITY eval_dc_eb_dc1 10
+JOB post_dc_eb_dc1 condor/dag/eval_post.sub
+VARS post_dc_eb_dc1 arguments="compact_dr0p2_eval massreg_dc_dr0p2_v1 cross_pt50_eb_dc1 massreg"
+PARENT gate_dc_eb_dc1 CHILD eval_dc_eb_dc1
+PARENT eval_dc_eb_dc1 CHILD post_dc_eb_dc1
+RETRY eval_dc_eb_dc1 2
+RETRY post_dc_eb_dc1 2
+JOB gate_dc_eb_dc2 condor/dag/gate.sub
+VARS gate_dc_eb_dc2 arguments="/eos/user/y/yeo/4l/runs/massreg_dc_dr0p2_v1/cross_pt50_eb_dc2/test_metrics.json"
+JOB eval_dc_eb_dc2 condor/dag/eval_massreg.sub
+VARS eval_dc_eb_dc2 arguments="compact_dr0p2_eval massreg_dc_dr0p2_v1 eb 0 cross_pt50_eb_dc2"
+PRIORITY eval_dc_eb_dc2 10
+JOB post_dc_eb_dc2 condor/dag/eval_post.sub
+VARS post_dc_eb_dc2 arguments="compact_dr0p2_eval massreg_dc_dr0p2_v1 cross_pt50_eb_dc2 massreg"
+PARENT gate_dc_eb_dc2 CHILD eval_dc_eb_dc2
+PARENT eval_dc_eb_dc2 CHILD post_dc_eb_dc2
+RETRY eval_dc_eb_dc2 2
+RETRY post_dc_eb_dc2 2
+JOB gate_dc_eb_dc3 condor/dag/gate.sub
+VARS gate_dc_eb_dc3 arguments="/eos/user/y/yeo/4l/runs/massreg_dc_dr0p2_v1/cross_pt50_eb_dc3/test_metrics.json"
+JOB eval_dc_eb_dc3 condor/dag/eval_massreg.sub
+VARS eval_dc_eb_dc3 arguments="compact_dr0p2_eval massreg_dc_dr0p2_v1 eb 0 cross_pt50_eb_dc3"
+PRIORITY eval_dc_eb_dc3 10
+JOB post_dc_eb_dc3 condor/dag/eval_post.sub
+VARS post_dc_eb_dc3 arguments="compact_dr0p2_eval massreg_dc_dr0p2_v1 cross_pt50_eb_dc3 massreg"
+PARENT gate_dc_eb_dc3 CHILD eval_dc_eb_dc3
+PARENT eval_dc_eb_dc3 CHILD post_dc_eb_dc3
+RETRY eval_dc_eb_dc3 2
+RETRY post_dc_eb_dc3 2
+JOB gate_dc_ees_asinh condor/dag/gate.sub
+VARS gate_dc_ees_asinh arguments="/eos/user/y/yeo/4l/runs/massreg_dc_dr0p2_v1/cross_pt50_ee_es_asinh/test_metrics.json"
+JOB eval_dc_ees_asinh condor/dag/eval_massreg.sub
+VARS eval_dc_ees_asinh arguments="compact_dr0p2_eval massreg_dc_dr0p2_v1 ee 0 cross_pt50_ee_es_asinh"
+PRIORITY eval_dc_ees_asinh 10
+JOB post_dc_ees_asinh condor/dag/eval_post.sub
+VARS post_dc_ees_asinh arguments="compact_dr0p2_eval massreg_dc_dr0p2_v1 cross_pt50_ee_es_asinh massreg"
+PARENT gate_dc_ees_asinh CHILD eval_dc_ees_asinh
+PARENT eval_dc_ees_asinh CHILD post_dc_ees_asinh
+RETRY eval_dc_ees_asinh 2
+RETRY post_dc_ees_asinh 2
+JOB gate_dc_ees_dc1 condor/dag/gate.sub
+VARS gate_dc_ees_dc1 arguments="/eos/user/y/yeo/4l/runs/massreg_dc_dr0p2_v1/cross_pt50_ee_es_dc1/test_metrics.json"
+JOB eval_dc_ees_dc1 condor/dag/eval_massreg.sub
+VARS eval_dc_ees_dc1 arguments="compact_dr0p2_eval massreg_dc_dr0p2_v1 ee 0 cross_pt50_ee_es_dc1"
+PRIORITY eval_dc_ees_dc1 10
+JOB post_dc_ees_dc1 condor/dag/eval_post.sub
+VARS post_dc_ees_dc1 arguments="compact_dr0p2_eval massreg_dc_dr0p2_v1 cross_pt50_ee_es_dc1 massreg"
+PARENT gate_dc_ees_dc1 CHILD eval_dc_ees_dc1
+PARENT eval_dc_ees_dc1 CHILD post_dc_ees_dc1
+RETRY eval_dc_ees_dc1 2
+RETRY post_dc_ees_dc1 2
+JOB gate_dc_ees_dc2 condor/dag/gate.sub
+VARS gate_dc_ees_dc2 arguments="/eos/user/y/yeo/4l/runs/massreg_dc_dr0p2_v1/cross_pt50_ee_es_dc2/test_metrics.json"
+JOB eval_dc_ees_dc2 condor/dag/eval_massreg.sub
+VARS eval_dc_ees_dc2 arguments="compact_dr0p2_eval massreg_dc_dr0p2_v1 ee 0 cross_pt50_ee_es_dc2"
+PRIORITY eval_dc_ees_dc2 10
+JOB post_dc_ees_dc2 condor/dag/eval_post.sub
+VARS post_dc_ees_dc2 arguments="compact_dr0p2_eval massreg_dc_dr0p2_v1 cross_pt50_ee_es_dc2 massreg"
+PARENT gate_dc_ees_dc2 CHILD eval_dc_ees_dc2
+PARENT eval_dc_ees_dc2 CHILD post_dc_ees_dc2
+RETRY eval_dc_ees_dc2 2
+RETRY post_dc_ees_dc2 2
+JOB gate_dc_ees_dc3 condor/dag/gate.sub
+VARS gate_dc_ees_dc3 arguments="/eos/user/y/yeo/4l/runs/massreg_dc_dr0p2_v1/cross_pt50_ee_es_dc3/test_metrics.json"
+JOB eval_dc_ees_dc3 condor/dag/eval_massreg.sub
+VARS eval_dc_ees_dc3 arguments="compact_dr0p2_eval massreg_dc_dr0p2_v1 ee 0 cross_pt50_ee_es_dc3"
+PRIORITY eval_dc_ees_dc3 10
+JOB post_dc_ees_dc3 condor/dag/eval_post.sub
+VARS post_dc_ees_dc3 arguments="compact_dr0p2_eval massreg_dc_dr0p2_v1 cross_pt50_ee_es_dc3 massreg"
+PARENT gate_dc_ees_dc3 CHILD eval_dc_ees_dc3
+PARENT eval_dc_ees_dc3 CHILD post_dc_ees_dc3
+RETRY eval_dc_ees_dc3 2
+RETRY post_dc_ees_dc3 2
+JOB gate_dc_een_asinh condor/dag/gate.sub
+VARS gate_dc_een_asinh arguments="/eos/user/y/yeo/4l/runs/massreg_dc_dr0p2_v1/cross_pt50_ee_noes_asinh/test_metrics.json"
+JOB eval_dc_een_asinh condor/dag/eval_massreg.sub
+VARS eval_dc_een_asinh arguments="compact_dr0p2_eval massreg_dc_dr0p2_v1 ee 1 cross_pt50_ee_noes_asinh"
+PRIORITY eval_dc_een_asinh 10
+JOB post_dc_een_asinh condor/dag/eval_post.sub
+VARS post_dc_een_asinh arguments="compact_dr0p2_eval massreg_dc_dr0p2_v1 cross_pt50_ee_noes_asinh massreg"
+PARENT gate_dc_een_asinh CHILD eval_dc_een_asinh
+PARENT eval_dc_een_asinh CHILD post_dc_een_asinh
+RETRY eval_dc_een_asinh 2
+RETRY post_dc_een_asinh 2
+JOB gate_dc_een_dc1 condor/dag/gate.sub
+VARS gate_dc_een_dc1 arguments="/eos/user/y/yeo/4l/runs/massreg_dc_dr0p2_v1/cross_pt50_ee_noes_dc1/test_metrics.json"
+JOB eval_dc_een_dc1 condor/dag/eval_massreg.sub
+VARS eval_dc_een_dc1 arguments="compact_dr0p2_eval massreg_dc_dr0p2_v1 ee 1 cross_pt50_ee_noes_dc1"
+PRIORITY eval_dc_een_dc1 10
+JOB post_dc_een_dc1 condor/dag/eval_post.sub
+VARS post_dc_een_dc1 arguments="compact_dr0p2_eval massreg_dc_dr0p2_v1 cross_pt50_ee_noes_dc1 massreg"
+PARENT gate_dc_een_dc1 CHILD eval_dc_een_dc1
+PARENT eval_dc_een_dc1 CHILD post_dc_een_dc1
+RETRY eval_dc_een_dc1 2
+RETRY post_dc_een_dc1 2
+JOB gate_dc_een_dc2 condor/dag/gate.sub
+VARS gate_dc_een_dc2 arguments="/eos/user/y/yeo/4l/runs/massreg_dc_dr0p2_v1/cross_pt50_ee_noes_dc2/test_metrics.json"
+JOB eval_dc_een_dc2 condor/dag/eval_massreg.sub
+VARS eval_dc_een_dc2 arguments="compact_dr0p2_eval massreg_dc_dr0p2_v1 ee 1 cross_pt50_ee_noes_dc2"
+PRIORITY eval_dc_een_dc2 10
+JOB post_dc_een_dc2 condor/dag/eval_post.sub
+VARS post_dc_een_dc2 arguments="compact_dr0p2_eval massreg_dc_dr0p2_v1 cross_pt50_ee_noes_dc2 massreg"
+PARENT gate_dc_een_dc2 CHILD eval_dc_een_dc2
+PARENT eval_dc_een_dc2 CHILD post_dc_een_dc2
+RETRY eval_dc_een_dc2 2
+RETRY post_dc_een_dc2 2
+JOB gate_dc_een_dc3 condor/dag/gate.sub
+VARS gate_dc_een_dc3 arguments="/eos/user/y/yeo/4l/runs/massreg_dc_dr0p2_v1/cross_pt50_ee_noes_dc3/test_metrics.json"
+JOB eval_dc_een_dc3 condor/dag/eval_massreg.sub
+VARS eval_dc_een_dc3 arguments="compact_dr0p2_eval massreg_dc_dr0p2_v1 ee 1 cross_pt50_ee_noes_dc3"
+PRIORITY eval_dc_een_dc3 10
+JOB post_dc_een_dc3 condor/dag/eval_post.sub
+VARS post_dc_een_dc3 arguments="compact_dr0p2_eval massreg_dc_dr0p2_v1 cross_pt50_ee_noes_dc3 massreg"
+PARENT gate_dc_een_dc3 CHILD eval_dc_een_dc3
+PARENT eval_dc_een_dc3 CHILD post_dc_een_dc3
+RETRY eval_dc_een_dc3 2
+RETRY post_dc_een_dc3 2
