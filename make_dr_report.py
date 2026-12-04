@@ -16,6 +16,7 @@ Written to runs/<campaign>_eval/<run>/report/ (PNG + EPS):
   eff_vs_pt_bkg{2p5,05,10}                       gun eff, signal eff, bkg fake rate vs SC ET
   eff_vs_dr_bkg{2p5,05,10}                       gun eff, signal eff vs gen dR
   mass_pred_dist_signal_dR<max>                  H->AA predicted-mass distribution per mass point
+  eff_vs_pt_by_{mass,dr}_{gun,signal}_bkg*       eff vs ET in m_A / gen-dR slices
   collapse_dr_by_{mass,et}_bkg*                  (--collapse) gun eff vs dR per m_A / ET slice
   diagnostics/gun_eff_threshold_comparison_bkg*  training-test eff vs eval gun eff (two thresholds)
   eff_vs_mass_allWP, eff_vs_mass_bkg*, eff_et_vs_mass_bkg*, et_vs_mass_counts   (--vs-mass)
@@ -258,6 +259,33 @@ def plot_threshold_diagnostics(d, campaign, run, pt, score, gun, bkg):
         plt.close()
 
 
+# eff vs ET split into true-m_A or gen-dR slices (to locate the dip near ET ~ 100 GeV)
+SLICE_MASS_GUN = [(0.1, 1.0), (1.0, 3.0), (3.0, 10.0), (10.0, 25.0), (25.0, 50.0)]
+SLICE_DR = [(0.0, 0.002), (0.002, 0.005), (0.005, 0.01), (0.01, 0.03), (0.03, 0.1), (0.1, 0.2)]
+
+
+def plot_eff_vs_pt_sliced(out, fname, pt, score, base, slices, thr_sel, wp, note, title, bkg, pt_edges):
+    """slices: list of (label, mask). base: gun or signal mask; bkg fake rate drawn as reference."""
+    passed = score >= np.quantile(score[thr_sel], 1.0 - wp / 100.0)
+    cols = plt.get_cmap("viridis")(np.linspace(0, 0.92, len(slices)))
+    plt.figure(figsize=(9, 7.5))
+    for (lab, m), col in zip(slices, cols):
+        xs, ys, ye, xe = eff_curve(pt, base & m, passed, pt_edges)
+        if xs:
+            plt.errorbar(xs, ys, yerr=ye, xerr=xe, ls="-", marker="o", ms=3.5, lw=1.5, color=col,
+                         capsize=1.5, elinewidth=0.7, label=lab)
+    xs, ys, ye, xe = eff_curve(pt, bkg, passed, pt_edges)
+    plt.errorbar(xs, ys, yerr=ye, xerr=xe, ls="--", marker="s", ms=3, lw=1.2, color="tab:red",
+                 capsize=1.5, elinewidth=0.7, label="background fake rate")
+    plt.xscale("log"); plt.ylim(0.0, 1.05)
+    plt.xlabel(r"reco SC $E_T$ [GeV]"); plt.ylabel("efficiency / fake rate")
+    plt.grid(True, alpha=0.3)
+    plt.legend(title=f"{title}, WP {wp:g}%{note}", loc="upper center", bbox_to_anchor=(0.5, -0.14),
+               ncol=2, fontsize=11, title_fontsize=12)
+    cms_label()
+    plt.savefig(os.path.join(out, fname + E.PLOT_EXT), bbox_inches="tight"); plt.close()
+
+
 def _grid(pt, ymass, sel, val=None):
     """(ET x mass) bin counts and, if val given, mean(val) per bin (NaN if n < MIN_DENOM)."""
     rng = [ET2D_EDGES, MASS_EDGES]
@@ -358,6 +386,17 @@ def make(campaign, run, compact_dir, dr_max, thr_min_et=0.0, mass_split=None, vs
                          thr_bkg, wp, PT_EDGES, r"reco SC $E_T$ [GeV]", True, note, "center right", c)
                 plot_eff(out, f"eff_vs_dr_bkg{wtag}{mtag}", adr, score, ms, thr_bkg, wp,
                          DR_EDGES, r"gen $\Delta R$(e, e)", True, note, "lower right", c)
+        # eff vs ET in m_A / dR slices (gun and H->AA separately)
+        nom_s = nominal_point(np.where(sig, a_mass, 1.0))
+        sl_mass = {"gun": [(f"{lo:g}≤$m_A$<{hi:g} GeV", (a_mass >= lo) & (a_mass < hi)) for lo, hi in SLICE_MASS_GUN],
+                   "signal": [(f"$m_A$={m:g} GeV", nom_s == m) for m in SIG_POINTS]}
+        sl_dr = [(f"{lo:g}≤ΔR<{hi:g}", (adr >= lo) & (adr < hi)) for lo, hi in SLICE_DR]
+        for wp, wtag in WPS:
+            for who, base, lab in (("gun", gun, "particle gun"), ("signal", sig, "signal (H→AA)")):
+                plot_eff_vs_pt_sliced(out, f"eff_vs_pt_by_mass_{who}_bkg{wtag}", pt, score, base, sl_mass[who],
+                                      thr_bkg, wp, note, lab, bkg, PT_EDGES)
+                plot_eff_vs_pt_sliced(out, f"eff_vs_pt_by_dr_{who}_bkg{wtag}", pt, score, base, sl_dr,
+                                      thr_bkg, wp, note, lab, bkg, PT_EDGES)
         if collapse:
             for wp, wtag in WPS:
                 thr = np.quantile(score[thr_bkg], 1.0 - wp / 100.0)

@@ -34,7 +34,7 @@ training job first.
 | folder | files | code |
 |---|---|---|
 | `./` | `eff_fake_9curve_20GeV`, `mass_pred_vs_true_linear_gun` (0-60), `_0to10`, `_0to5`, `mass_pred_dist_signal`, `score_distribution_3class`, `roc_log`, `roc_linear`, `training_history`, `eval_summary.json`, `eval_predictions.npz` | eval_gunheavy.py |
-| `report/`, `report_thrET50/` | `eff_vs_pt_bkg{2p5,05,10}` (+`_msplit10`), `eff_vs_dr_bkg*` (+`_msplit10`), `eff_vs_mass_allWP`, `eff_vs_mass_bkg*`, `eff_et_vs_mass_bkg*`, `et_vs_mass_counts`, `collapse_dr_by_{mass,et}_bkg*`, `eff_fake_9curve_20GeV`, `mass_pred_vs_true_linear_gun_{0to55,0to10}`, `mass_pred_dist_signal_dR0p2` (png + eps) | make_dr_report.py |
+| `report/`, `report_thrET50/` | `eff_vs_pt_bkg{2p5,05,10}` (+`_msplit10`), `eff_vs_pt_by_{mass,dr}_{gun,signal}_bkg*`, `eff_vs_dr_bkg*` (+`_msplit10`), `eff_vs_mass_allWP`, `eff_vs_mass_bkg*`, `eff_et_vs_mass_bkg*`, `et_vs_mass_counts`, `collapse_dr_by_{mass,et}_bkg*`, `eff_fake_9curve_20GeV`, `mass_pred_vs_true_linear_gun_{0to55,0to10}`, `mass_pred_dist_signal_dR0p2` (png + eps) | make_dr_report.py |
 | `diagnostics/` | `gun_eff_threshold_comparison_bkg*` (training test vs eval, two thresholds) | make_dr_report.py |
 | `H250/`, `H750/`, `H2000/` | `eff_fake_9curve_20GeV`, `mass_pred_dist_signal`, `score_distribution_3class`, `roc_log`, `roc_linear`, `eff_vs_dr_bkg{2p5,05,10}` (thr from all bkg) and `eff_vs_dr_bkg*_thrET50` (thr from bkg ET>=50) (H->AA = that H mass only; gun / bkg unchanged) | regen_gunheavy_eval_hmass.py |
 
