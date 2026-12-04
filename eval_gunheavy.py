@@ -133,6 +133,10 @@ def plot_mass_linear(out, m_true, m_pred, tag, base, ranges=None, figsize=(6, 6)
     return mae
 
 
+SIG_DIST_XRANGE = (0.0, 15.0)   # fixed axes for every mass_pred_dist_signal plot
+SIG_DIST_YRANGE = (0.0, 1.0)
+
+
 def plot_signal_pred_1d(out, m_true, m_pred, tag, figsize=(9, 6.5), legend_fontsize=None, headroom=1.0):
     """Signal (H->AA) has DISCRETE true A masses. Instead of a 2D scatter, draw the
     predicted-mass 1D distribution, one normalized histogram per true mass point,
@@ -146,8 +150,7 @@ def plot_signal_pred_1d(out, m_true, m_pred, tag, figsize=(9, 6.5), legend_fonts
     ms = np.sort(m_true)
     splits = np.where(ms[1:] > ms[:-1] * 1.5)[0] + 1
     groups = [g for g in np.split(ms, splits) if g.size]
-    hi = float(min(60.0, max(12.0, np.percentile(m_pred, 99.0))))
-    bins = np.linspace(0.0, hi, 61)
+    bins = np.linspace(SIG_DIST_XRANGE[0], SIG_DIST_XRANGE[1], 61)
     colors = plt.cm.viridis(np.linspace(0, 1, max(len(groups), 1)))
     plt.figure(figsize=figsize)
     for g, col in zip(groups, colors):
@@ -161,8 +164,8 @@ def plot_signal_pred_1d(out, m_true, m_pred, tag, figsize=(9, 6.5), legend_fonts
                  label=f"true ~{nominal:.2g} GeV (n={int(sel.sum())}, med={med:.2f})")
         plt.axvline(nominal, color=col, ls=":", lw=1.0, alpha=0.6)
     plt.xlabel("predicted $m_A$ [GeV]"); plt.ylabel("a.u.")
-    if headroom > 1.0:   # extra space above the curves for a large legend
-        plt.ylim(0.0, plt.ylim()[1] * headroom)
+    plt.xlim(*SIG_DIST_XRANGE)
+    plt.ylim(SIG_DIST_YRANGE[0], SIG_DIST_YRANGE[1] * max(headroom, 1.0))   # headroom: extra legend space
     plt.grid(True, alpha=0.3); plt.legend(loc="upper right", fontsize=legend_fontsize)
     plt.tight_layout(); cms_label(); plt.savefig(os.path.join(out, "mass_pred_dist_signal" + PLOT_EXT)); plt.close()
 

@@ -30,6 +30,18 @@ fi
 for h in 250 750 2000; do for e in "" "--eps"; do
   python3 regen_gunheavy_eval_hmass.py --compact-dir "$cdir" --hmass $h $e "$D"
 done; done
+# run-level H->AA predicted-mass distribution (fixed axes), png (+eps for massreg, as eval_massreg writes)
+python3 - "$D" "$kind" <<'PY2'
+import sys, numpy as np, eval_gunheavy as E
+d, kind = sys.argv[1:]
+z = np.load(d + "/eval_predictions.npz", allow_pickle=True)
+sid = np.array([s.decode() if isinstance(s, bytes) else str(s) for s in z["sample_id"]])
+h = sid == "haa"
+for ext in ([".png"] if kind == "multitask" else [".png", ".eps"]):
+    E.PLOT_EXT = ext
+    E.plot_signal_pred_1d(d, z["a_mass"][h], z["m_pred"][h], "")
+PY2
+for f in "$D"/mass_pred_dist_signal.*; do xrdcp -f -p "$f" "$X$E/runs/${camp}_eval/$run/$(basename "$f")"; done
 rm -f "$D/eval_predictions.npz"
 for sub in report report_thrET50 diagnostics H250 H750 H2000; do
   [[ -d "$D/$sub" ]] || continue
