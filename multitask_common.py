@@ -73,6 +73,21 @@ def multitask_loss(cls_logit, reg_mu, label, mass_target, sig_mask, weight=None,
     return bce + lam * mae, bce.detach(), mae.detach()
 
 
+def multitask_loss_wsum(cls_logit, reg_mu, label, mass_target, sig_mask, weight=None, lam=1.0):
+    """Same as multitask_loss, but the weighted BCE is a weighted MEAN, sum(w*l)/sum(w),
+    so its size does not depend on the absolute scale of the weights (the class weights
+    sum to 1 per split, i.e. ~1e-6 per object, which makes multitask_loss's BCE ~1e-6).
+    Returns (total, bce_detached, mae_detached)."""
+    label = label.float()
+    if weight is None:
+        weight = torch.ones_like(label)
+    l = F.binary_cross_entropy_with_logits(cls_logit, label, reduction="none")
+    bce = (weight * l).sum() / weight.sum().clamp_min(1e-30)
+    denom = sig_mask.sum().clamp_min(1.0)
+    mae = ((reg_mu - mass_target).abs() * sig_mask).sum() / denom
+    return bce + lam * mae, bce.detach(), mae.detach()
+
+
 # --------------------------------------------------------------------------- #
 # Metrics (masses in GeV)
 # --------------------------------------------------------------------------- #

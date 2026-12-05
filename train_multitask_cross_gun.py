@@ -97,10 +97,11 @@ def flat_pt_mpt_factors(manifest, a_mass_all, x_edges, pt_edges, min_count=20, i
     return fac, cf, cnt
 
 
-def run_epoch(model, loader, device, a_mass_all, lam, optimizer=None):
+def run_epoch(model, loader, device, a_mass_all, lam, optimizer=None, bce_norm="mean"):
     is_train = optimizer is not None
     model.train() if is_train else model.eval()
     tot = 0.0
+    tot_bce = tot_mae = 0.0
     n = 0
     S_score, S_label, S_mpred, S_mtrue, S_sig, S_pt = [], [], [], [], [], []
     for batch in loader:
@@ -120,11 +121,13 @@ def run_epoch(model, loader, device, a_mass_all, lam, optimizer=None):
             optimizer.zero_grad(set_to_none=True)
         with torch.set_grad_enabled(is_train):
             cls, reg = model(image, points, mask)
-            loss, bce, mae = mc.multitask_loss(cls, reg, label, mass, sig, weight, lam)
+            loss_fn = mc.multitask_loss_wsum if bce_norm == "wsum" else mc.multitask_loss
+            loss, bce, mae = loss_fn(cls, reg, label, mass, sig, weight, lam)
             if is_train:
                 loss.backward()
                 optimizer.step()
         tot += float(loss.detach().cpu())
+        tot_bce += float(bce.cpu()); tot_mae += float(mae.cpu())
         n += 1
         S_score.append(torch.sigmoid(cls).detach().cpu().numpy())
         S_label.append(batch["label"].numpy())
@@ -133,7 +136,7 @@ def run_epoch(model, loader, device, a_mass_all, lam, optimizer=None):
         S_sig.append(sig_np)
         S_pt.append(batch["pt"].numpy())
     label_all = np.concatenate(S_label)
-    pack = {"loss": tot / max(n, 1),
+    pack = {"loss": tot / max(n, 1), "bce": tot_bce / max(n, 1), "mae_logm": tot_mae / max(n, 1),
             "score": np.concatenate(S_score), "label": label_all,
             "weight": np.ones(len(label_all)), "pt": np.concatenate(S_pt),
             "m_pred": np.concatenate(S_mpred), "m_true": np.concatenate(S_mtrue),
@@ -163,6 +166,9 @@ def parse_args():
     p.add_argument("--weight-decay", type=float, default=1e-4)
     p.add_argument("--num-workers", type=int, default=8)
     p.add_argument("--lam", type=float, default=1.0)
+    p.add_argument("--bce-norm", choices=("mean", "wsum"), default="mean",
+                   help="mean = original multitask_loss (BCE = mean(w*l), ~1e-6 with sum-to-1 class weights); "
+                        "wsum = weighted mean sum(w*l)/sum(w)")
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--no-early-stopping", action="store_true")
     p.add_argument("--resume-eos-dir", default=None)
@@ -280,11 +286,13 @@ def main():
             hist = rck.get("history", hist)
             print(f"[resume] from epoch {rck.get('epoch')} -> start {start_epoch}", flush=True)
     for epoch in range(start_epoch, args.epochs + 1):
-        tr = run_epoch(model, train_loader, device, a_mass_all, args.lam, opt)
-        va = run_epoch(model, val_loader, device, a_mass_all, args.lam, None)
+        tr = run_epoch(model, train_loader, device, a_mass_all, args.lam, opt, args.bce_norm)
+        va = run_epoch(model, val_loader, device, a_mass_all, args.lam, None, args.bce_norm)
         vm = mc.regression_metrics(va["m_true"][va["is_sig"]], va["m_pred"][va["is_sig"]])
         sched.step(va["auc"] if np.isfinite(va["auc"]) else -1.0)
         hist.append({"epoch": epoch, "train_loss": tr["loss"], "val_loss": va["loss"],
+                     "train_bce": tr["bce"], "train_mae_logm": tr["mae_logm"],
+                     "val_bce": va["bce"], "val_mae_logm": va["mae_logm"],
                      "val_auc": va["auc"], "val_mass_mae": vm["mae"]})
         print(f"[epoch {epoch}] val_auc={va['auc']:.4f} val_mass_mae={vm['mae']:.4f}", flush=True)
         ck = {"epoch": epoch, "model_state_dict": model.state_dict(),
@@ -304,8 +312,8 @@ def main():
 
     ckpt = torch.load(best_path, map_location=device)
     model.load_state_dict(ckpt["model_state_dict"])
-    val = run_epoch(model, val_loader, device, a_mass_all, args.lam, None)
-    test = run_epoch(model, test_loader, device, a_mass_all, args.lam, None)
+    val = run_epoch(model, val_loader, device, a_mass_all, args.lam, None, args.bce_norm)
+    test = run_epoch(model, test_loader, device, a_mass_all, args.lam, None, args.bce_norm)
     sig = test["is_sig"]
 
     save_roc_plot(test["label"], test["score"], test["weight"], output_dir / "roc_test.png")

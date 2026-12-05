@@ -1,0 +1,36 @@
+JOB train_eb condor/dag/train_multitask_bcefix.sub
+VARS train_eb arguments="train_multitask_cross_gun.py --detector eb --compact /eos/user/y/yeo/4l/compact_dr0p2_pt50/dr0p2_eb.h5 --output-dir /eos/user/y/yeo/4l/runs/dr0p2_mflat_bcefix_v1/cross_pt50_eb --track-types Lost,PF,GSF --backbone resnet18 --epochs 50 --no-early-stopping --batch-size 16 --lr 1e-4 --num-workers 8 --lam 1.0 --mass-flat-log --bce-norm wsum" mem="48 GB"
+RETRY train_eb 2
+JOB eval_eb condor/dag/eval_gun.sub
+VARS eval_eb arguments="compact_dr0p2_eval dr0p2_mflat_bcefix_v1 eb 0 cross_pt50_eb"
+PRIORITY eval_eb 10
+RETRY eval_eb 2
+JOB post_eb condor/dag/eval_post.sub
+VARS post_eb arguments="compact_dr0p2_eval dr0p2_mflat_bcefix_v1 cross_pt50_eb multitask"
+RETRY post_eb 2
+PARENT train_eb CHILD eval_eb
+PARENT eval_eb CHILD post_eb
+JOB train_ees condor/dag/train_multitask_bcefix.sub
+VARS train_ees arguments="train_multitask_cross_gun.py --detector ee --compact /eos/user/y/yeo/4l/compact_dr0p2_pt50/dr0p2_ee.h5 --output-dir /eos/user/y/yeo/4l/runs/dr0p2_mflat_bcefix_v1/cross_pt50_ee_es --track-types Lost,PF,GSF --backbone resnet18 --epochs 50 --no-early-stopping --batch-size 16 --lr 1e-4 --num-workers 8 --lam 1.0 --mass-flat-log --bce-norm wsum" mem="24 GB"
+RETRY train_ees 2
+JOB eval_ees condor/dag/eval_gun.sub
+VARS eval_ees arguments="compact_dr0p2_eval dr0p2_mflat_bcefix_v1 ee 0 cross_pt50_ee_es"
+PRIORITY eval_ees 10
+RETRY eval_ees 2
+JOB post_ees condor/dag/eval_post.sub
+VARS post_ees arguments="compact_dr0p2_eval dr0p2_mflat_bcefix_v1 cross_pt50_ee_es multitask"
+RETRY post_ees 2
+PARENT train_ees CHILD eval_ees
+PARENT eval_ees CHILD post_ees
+JOB train_een condor/dag/train_multitask_bcefix.sub
+VARS train_een arguments="train_multitask_cross_gun.py --detector ee --compact /eos/user/y/yeo/4l/compact_dr0p2_pt50/dr0p2_ee.h5 --output-dir /eos/user/y/yeo/4l/runs/dr0p2_mflat_bcefix_v1/cross_pt50_ee_noes --track-types Lost,PF,GSF --backbone resnet18 --epochs 50 --no-early-stopping --batch-size 16 --lr 1e-4 --num-workers 8 --lam 1.0 --mass-flat-log --bce-norm wsum --no-es" mem="24 GB"
+RETRY train_een 2
+JOB eval_een condor/dag/eval_gun.sub
+VARS eval_een arguments="compact_dr0p2_eval dr0p2_mflat_bcefix_v1 ee 1 cross_pt50_ee_noes"
+PRIORITY eval_een 10
+RETRY eval_een 2
+JOB post_een condor/dag/eval_post.sub
+VARS post_een arguments="compact_dr0p2_eval dr0p2_mflat_bcefix_v1 cross_pt50_ee_noes multitask"
+RETRY post_een 2
+PARENT train_een CHILD eval_een
+PARENT eval_een CHILD post_een
