@@ -47,8 +47,8 @@ MASS_RANGES = [("", [0.0, 60.0]), ("_0to10", [0.0, 10.0]), ("_0to5", [0.0, 5.0])
 PLOT_EXT = ".png"   # output format for all plots; set to ".eps" for vector (paper)
 
 
-def build_model(detector, tt, include_es, a):
-    in_ch = image_in_channels(detector, tt, include_es, include_track=False)
+def build_model(detector, tt, include_es, a, extra_ch=0):
+    in_ch = image_in_channels(detector, tt, include_es, include_track=False) + extra_ch
     bb = CrossAttentionFusion(in_channels=in_ch, point_feat_dim=point_feature_dim(tt),
                               backbone=a.backbone, d_model=a.d_model, num_heads=a.num_heads,
                               depth=a.depth, track_depth=a.track_depth, dropout=a.dropout)
@@ -258,8 +258,20 @@ def main():
 
     fe, sm, c2s = load_compact_manifest(a.compact)
     man = {k: np.concatenate([sm[s][k] for s in ("train", "val", "test")]) for k in sm["train"]}
-    img = DetectorObjectDataset(a.detector, fe, man, track_types=tt,
-                                include_es=include_es, include_track=False)
+    ck = torch.load(os.path.join(a.run_dir, "best_model.pt"), map_location=device, weights_only=False)
+    cargs = ck.get("args") or {}
+    energy_norm = cargs.get("energy_norm", "none")   # older checkpoints: none
+    if energy_norm != "none":
+        from energy_norm import EnergyNormDataset
+        img = EnergyNormDataset(a.detector, fe, man, track_types=tt, include_es=include_es,
+                                include_track=False, energy_norm=energy_norm,
+                                stats=cargs.get("energy_norm_stats"))
+        extra_ch = 0
+    else:
+        img = DetectorObjectDataset(a.detector, fe, man, track_types=tt,
+                                    include_es=include_es, include_track=False)
+        extra_ch = 0
+    print(f"[eval] energy_norm={energy_norm}", flush=True)
     trk = TrackPointCloudDataset(detector=a.detector, file_entries=fe, manifest=man,
                                  max_points=a.max_points, track_types=tt)
     ds = CombinedDataset(img, trk)
@@ -267,8 +279,7 @@ def main():
                         num_workers=resolve_num_workers(a.num_workers),
                         pin_memory=(device.type == "cuda"), collate_fn=collate_combined)
 
-    model = build_model(a.detector, tt, include_es, a).to(device)
-    ck = torch.load(os.path.join(a.run_dir, "best_model.pt"), map_location=device)
+    model = build_model(a.detector, tt, include_es, a, extra_ch).to(device)
     model.load_state_dict(ck["model_state_dict"])
     score, reg, oidx = infer(model, loader, device)
     m_pred = mc.inv_transform(reg)

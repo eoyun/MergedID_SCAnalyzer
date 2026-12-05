@@ -1,0 +1,120 @@
+JOB train_etot_eb condor/dag/train_multitask_generic.sub
+VARS train_etot_eb arguments="train_multitask_cross_gun.py --detector eb --compact /eos/user/y/yeo/4l/compact_dr0p2_pt50/dr0p2_eb.h5 --output-dir /eos/user/y/yeo/4l/runs/dr0p2_mptflat_bcefix_etot_v1/cross_pt50_eb --track-types Lost,PF,GSF --backbone resnet18 --epochs 50 --no-early-stopping --batch-size 16 --lr 1e-4 --num-workers 8 --lam 1.0 --flat-pt-mpt --bce-norm wsum --energy-norm total" mem="48 GB" camp="dr0p2_mptflat_bcefix_etot_v1"
+RETRY train_etot_eb 2
+JOB eval_etot_eb condor/dag/eval_gun.sub
+VARS eval_etot_eb arguments="compact_dr0p2_eval dr0p2_mptflat_bcefix_etot_v1 eb 0 cross_pt50_eb"
+PRIORITY eval_etot_eb 10
+RETRY eval_etot_eb 2
+JOB post_etot_eb condor/dag/eval_post.sub
+VARS post_etot_eb arguments="compact_dr0p2_eval dr0p2_mptflat_bcefix_etot_v1 cross_pt50_eb multitask"
+RETRY post_etot_eb 2
+PARENT train_etot_eb CHILD eval_etot_eb
+PARENT eval_etot_eb CHILD post_etot_eb
+JOB train_etot_ees condor/dag/train_multitask_generic.sub
+VARS train_etot_ees arguments="train_multitask_cross_gun.py --detector ee --compact /eos/user/y/yeo/4l/compact_dr0p2_pt50/dr0p2_ee.h5 --output-dir /eos/user/y/yeo/4l/runs/dr0p2_mptflat_bcefix_etot_v1/cross_pt50_ee_es --track-types Lost,PF,GSF --backbone resnet18 --epochs 50 --no-early-stopping --batch-size 16 --lr 1e-4 --num-workers 8 --lam 1.0 --flat-pt-mpt --bce-norm wsum --energy-norm total" mem="24 GB" camp="dr0p2_mptflat_bcefix_etot_v1"
+RETRY train_etot_ees 2
+JOB eval_etot_ees condor/dag/eval_gun.sub
+VARS eval_etot_ees arguments="compact_dr0p2_eval dr0p2_mptflat_bcefix_etot_v1 ee 0 cross_pt50_ee_es"
+PRIORITY eval_etot_ees 10
+RETRY eval_etot_ees 2
+JOB post_etot_ees condor/dag/eval_post.sub
+VARS post_etot_ees arguments="compact_dr0p2_eval dr0p2_mptflat_bcefix_etot_v1 cross_pt50_ee_es multitask"
+RETRY post_etot_ees 2
+PARENT train_etot_ees CHILD eval_etot_ees
+PARENT eval_etot_ees CHILD post_etot_ees
+JOB train_etot_een condor/dag/train_multitask_generic.sub
+VARS train_etot_een arguments="train_multitask_cross_gun.py --detector ee --compact /eos/user/y/yeo/4l/compact_dr0p2_pt50/dr0p2_ee.h5 --output-dir /eos/user/y/yeo/4l/runs/dr0p2_mptflat_bcefix_etot_v1/cross_pt50_ee_noes --track-types Lost,PF,GSF --backbone resnet18 --epochs 50 --no-early-stopping --batch-size 16 --lr 1e-4 --num-workers 8 --lam 1.0 --flat-pt-mpt --bce-norm wsum --energy-norm total --no-es" mem="24 GB" camp="dr0p2_mptflat_bcefix_etot_v1"
+RETRY train_etot_een 2
+JOB eval_etot_een condor/dag/eval_gun.sub
+VARS eval_etot_een arguments="compact_dr0p2_eval dr0p2_mptflat_bcefix_etot_v1 ee 1 cross_pt50_ee_noes"
+PRIORITY eval_etot_een 10
+RETRY eval_etot_een 2
+JOB post_etot_een condor/dag/eval_post.sub
+VARS post_etot_een arguments="compact_dr0p2_eval dr0p2_mptflat_bcefix_etot_v1 cross_pt50_ee_noes multitask"
+RETRY post_etot_een 2
+PARENT train_etot_een CHILD eval_etot_een
+PARENT eval_etot_een CHILD post_etot_een
+JOB train_estd_eb condor/dag/train_multitask_generic.sub
+VARS train_estd_eb arguments="train_multitask_cross_gun.py --detector eb --compact /eos/user/y/yeo/4l/compact_dr0p2_pt50/dr0p2_eb.h5 --output-dir /eos/user/y/yeo/4l/runs/dr0p2_mptflat_bcefix_estd_v1/cross_pt50_eb --track-types Lost,PF,GSF --backbone resnet18 --epochs 50 --no-early-stopping --batch-size 16 --lr 1e-4 --num-workers 8 --lam 1.0 --flat-pt-mpt --bce-norm wsum --energy-norm standardize" mem="48 GB" camp="dr0p2_mptflat_bcefix_estd_v1"
+RETRY train_estd_eb 2
+JOB eval_estd_eb condor/dag/eval_gun.sub
+VARS eval_estd_eb arguments="compact_dr0p2_eval dr0p2_mptflat_bcefix_estd_v1 eb 0 cross_pt50_eb"
+PRIORITY eval_estd_eb 10
+RETRY eval_estd_eb 2
+JOB post_estd_eb condor/dag/eval_post.sub
+VARS post_estd_eb arguments="compact_dr0p2_eval dr0p2_mptflat_bcefix_estd_v1 cross_pt50_eb multitask"
+RETRY post_estd_eb 2
+PARENT train_estd_eb CHILD eval_estd_eb
+PARENT eval_estd_eb CHILD post_estd_eb
+JOB train_estd_ees condor/dag/train_multitask_generic.sub
+VARS train_estd_ees arguments="train_multitask_cross_gun.py --detector ee --compact /eos/user/y/yeo/4l/compact_dr0p2_pt50/dr0p2_ee.h5 --output-dir /eos/user/y/yeo/4l/runs/dr0p2_mptflat_bcefix_estd_v1/cross_pt50_ee_es --track-types Lost,PF,GSF --backbone resnet18 --epochs 50 --no-early-stopping --batch-size 16 --lr 1e-4 --num-workers 8 --lam 1.0 --flat-pt-mpt --bce-norm wsum --energy-norm standardize" mem="24 GB" camp="dr0p2_mptflat_bcefix_estd_v1"
+RETRY train_estd_ees 2
+JOB eval_estd_ees condor/dag/eval_gun.sub
+VARS eval_estd_ees arguments="compact_dr0p2_eval dr0p2_mptflat_bcefix_estd_v1 ee 0 cross_pt50_ee_es"
+PRIORITY eval_estd_ees 10
+RETRY eval_estd_ees 2
+JOB post_estd_ees condor/dag/eval_post.sub
+VARS post_estd_ees arguments="compact_dr0p2_eval dr0p2_mptflat_bcefix_estd_v1 cross_pt50_ee_es multitask"
+RETRY post_estd_ees 2
+PARENT train_estd_ees CHILD eval_estd_ees
+PARENT eval_estd_ees CHILD post_estd_ees
+JOB train_estd_een condor/dag/train_multitask_generic.sub
+VARS train_estd_een arguments="train_multitask_cross_gun.py --detector ee --compact /eos/user/y/yeo/4l/compact_dr0p2_pt50/dr0p2_ee.h5 --output-dir /eos/user/y/yeo/4l/runs/dr0p2_mptflat_bcefix_estd_v1/cross_pt50_ee_noes --track-types Lost,PF,GSF --backbone resnet18 --epochs 50 --no-early-stopping --batch-size 16 --lr 1e-4 --num-workers 8 --lam 1.0 --flat-pt-mpt --bce-norm wsum --energy-norm standardize --no-es" mem="24 GB" camp="dr0p2_mptflat_bcefix_estd_v1"
+RETRY train_estd_een 2
+JOB eval_estd_een condor/dag/eval_gun.sub
+VARS eval_estd_een arguments="compact_dr0p2_eval dr0p2_mptflat_bcefix_estd_v1 ee 1 cross_pt50_ee_noes"
+PRIORITY eval_estd_een 10
+RETRY eval_estd_een 2
+JOB post_estd_een condor/dag/eval_post.sub
+VARS post_estd_een arguments="compact_dr0p2_eval dr0p2_mptflat_bcefix_estd_v1 cross_pt50_ee_noes multitask"
+RETRY post_estd_een 2
+PARENT train_estd_een CHILD eval_estd_een
+PARENT eval_estd_een CHILD post_estd_een
+JOB train_esmev_ees condor/dag/train_multitask_generic.sub
+VARS train_esmev_ees arguments="train_multitask_cross_gun.py --detector ee --compact /eos/user/y/yeo/4l/compact_dr0p2_pt50/dr0p2_ee.h5 --output-dir /eos/user/y/yeo/4l/runs/dr0p2_mptflat_bcefix_esmev_v1/cross_pt50_ee_es --track-types Lost,PF,GSF --backbone resnet18 --epochs 50 --no-early-stopping --batch-size 16 --lr 1e-4 --num-workers 8 --lam 1.0 --flat-pt-mpt --bce-norm wsum --energy-norm es_scale" mem="24 GB" camp="dr0p2_mptflat_bcefix_esmev_v1"
+RETRY train_esmev_ees 2
+JOB eval_esmev_ees condor/dag/eval_gun.sub
+VARS eval_esmev_ees arguments="compact_dr0p2_eval dr0p2_mptflat_bcefix_esmev_v1 ee 0 cross_pt50_ee_es"
+PRIORITY eval_esmev_ees 10
+RETRY eval_esmev_ees 2
+JOB post_esmev_ees condor/dag/eval_post.sub
+VARS post_esmev_ees arguments="compact_dr0p2_eval dr0p2_mptflat_bcefix_esmev_v1 cross_pt50_ee_es multitask"
+RETRY post_esmev_ees 2
+PARENT train_esmev_ees CHILD eval_esmev_ees
+PARENT eval_esmev_ees CHILD post_esmev_ees
+JOB train_emax_eb condor/dag/train_multitask_generic.sub
+VARS train_emax_eb arguments="train_multitask_cross_gun.py --detector eb --compact /eos/user/y/yeo/4l/compact_dr0p2_pt50/dr0p2_eb.h5 --output-dir /eos/user/y/yeo/4l/runs/dr0p2_mptflat_bcefix_emax_v1/cross_pt50_eb --track-types Lost,PF,GSF --backbone resnet18 --epochs 50 --no-early-stopping --batch-size 16 --lr 1e-4 --num-workers 8 --lam 1.0 --flat-pt-mpt --bce-norm wsum --energy-norm max" mem="48 GB" camp="dr0p2_mptflat_bcefix_emax_v1"
+RETRY train_emax_eb 2
+JOB eval_emax_eb condor/dag/eval_gun.sub
+VARS eval_emax_eb arguments="compact_dr0p2_eval dr0p2_mptflat_bcefix_emax_v1 eb 0 cross_pt50_eb"
+PRIORITY eval_emax_eb 10
+RETRY eval_emax_eb 2
+JOB post_emax_eb condor/dag/eval_post.sub
+VARS post_emax_eb arguments="compact_dr0p2_eval dr0p2_mptflat_bcefix_emax_v1 cross_pt50_eb multitask"
+RETRY post_emax_eb 2
+PARENT train_emax_eb CHILD eval_emax_eb
+PARENT eval_emax_eb CHILD post_emax_eb
+JOB train_emax_ees condor/dag/train_multitask_generic.sub
+VARS train_emax_ees arguments="train_multitask_cross_gun.py --detector ee --compact /eos/user/y/yeo/4l/compact_dr0p2_pt50/dr0p2_ee.h5 --output-dir /eos/user/y/yeo/4l/runs/dr0p2_mptflat_bcefix_emax_v1/cross_pt50_ee_es --track-types Lost,PF,GSF --backbone resnet18 --epochs 50 --no-early-stopping --batch-size 16 --lr 1e-4 --num-workers 8 --lam 1.0 --flat-pt-mpt --bce-norm wsum --energy-norm max" mem="24 GB" camp="dr0p2_mptflat_bcefix_emax_v1"
+RETRY train_emax_ees 2
+JOB eval_emax_ees condor/dag/eval_gun.sub
+VARS eval_emax_ees arguments="compact_dr0p2_eval dr0p2_mptflat_bcefix_emax_v1 ee 0 cross_pt50_ee_es"
+PRIORITY eval_emax_ees 10
+RETRY eval_emax_ees 2
+JOB post_emax_ees condor/dag/eval_post.sub
+VARS post_emax_ees arguments="compact_dr0p2_eval dr0p2_mptflat_bcefix_emax_v1 cross_pt50_ee_es multitask"
+RETRY post_emax_ees 2
+PARENT train_emax_ees CHILD eval_emax_ees
+PARENT eval_emax_ees CHILD post_emax_ees
+JOB train_emax_een condor/dag/train_multitask_generic.sub
+VARS train_emax_een arguments="train_multitask_cross_gun.py --detector ee --compact /eos/user/y/yeo/4l/compact_dr0p2_pt50/dr0p2_ee.h5 --output-dir /eos/user/y/yeo/4l/runs/dr0p2_mptflat_bcefix_emax_v1/cross_pt50_ee_noes --track-types Lost,PF,GSF --backbone resnet18 --epochs 50 --no-early-stopping --batch-size 16 --lr 1e-4 --num-workers 8 --lam 1.0 --flat-pt-mpt --bce-norm wsum --energy-norm max --no-es" mem="24 GB" camp="dr0p2_mptflat_bcefix_emax_v1"
+RETRY train_emax_een 2
+JOB eval_emax_een condor/dag/eval_gun.sub
+VARS eval_emax_een arguments="compact_dr0p2_eval dr0p2_mptflat_bcefix_emax_v1 ee 1 cross_pt50_ee_noes"
+PRIORITY eval_emax_een 10
+RETRY eval_emax_een 2
+JOB post_emax_een condor/dag/eval_post.sub
+VARS post_emax_een arguments="compact_dr0p2_eval dr0p2_mptflat_bcefix_emax_v1 cross_pt50_ee_noes multitask"
+RETRY post_emax_een 2
+PARENT train_emax_een CHILD eval_emax_een
+PARENT eval_emax_een CHILD post_emax_een

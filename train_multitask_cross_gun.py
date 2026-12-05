@@ -166,6 +166,8 @@ def parse_args():
     p.add_argument("--weight-decay", type=float, default=1e-4)
     p.add_argument("--num-workers", type=int, default=8)
     p.add_argument("--lam", type=float, default=1.0)
+    p.add_argument("--energy-norm", choices=("none", "total", "standardize", "es_scale", "max"), default="none",
+                   help="cell-energy normalisation of the image, see energy_norm.py; none = original log1p(E)")
     p.add_argument("--bce-norm", choices=("mean", "wsum"), default="mean",
                    help="mean = original multitask_loss (BCE = mean(w*l), ~1e-6 with sum-to-1 class weights); "
                         "wsum = weighted mean sum(w*l)/sum(w)")
@@ -239,10 +241,25 @@ def main():
     for s in ("train", "val", "test"):
         split_manifests[s], _ = rebalance_manifest_class_weights(split_manifests[s])
 
+    args.energy_norm_stats = None
+    if args.energy_norm == "standardize":   # per-channel mu/sd of log1p(E) from the training split
+        from energy_norm import EnergyNormDataset
+        probe = EnergyNormDataset(detector, file_entries, split_manifests["train"], track_types=track_types,
+                                  include_es=include_es, include_track=False, energy_norm="none")
+        args.energy_norm_stats = probe.compute_stats(max_rows=3000, seed=args.seed)
+        print(f"[energy_norm] standardize stats mu={args.energy_norm_stats[0]} sd={args.energy_norm_stats[1]}", flush=True)
+
     def ds(split):
-        img = DetectorObjectDataset(detector, file_entries, split_manifests[split],
+        if args.energy_norm != "none":
+            from energy_norm import EnergyNormDataset
+            img = EnergyNormDataset(detector, file_entries, split_manifests[split],
                                     track_types=track_types, include_es=include_es,
-                                    include_track=False)
+                                    include_track=False, energy_norm=args.energy_norm,
+                                    stats=args.energy_norm_stats)
+        else:
+            img = DetectorObjectDataset(detector, file_entries, split_manifests[split],
+                                        track_types=track_types, include_es=include_es,
+                                        include_track=False)
         trk = TrackPointCloudDataset(detector=detector, file_entries=file_entries,
                                      manifest=split_manifests[split],
                                      max_points=args.max_points, track_types=track_types)
@@ -298,7 +315,8 @@ def main():
         ck = {"epoch": epoch, "model_state_dict": model.state_dict(),
               "optimizer_state_dict": opt.state_dict(),
               "scheduler_state_dict": sched.state_dict(),
-              "best_metric": best, "history": hist}
+              "best_metric": best, "history": hist,
+              "args": {k: (str(v) if isinstance(v, Path) else v) for k, v in vars(args).items()}}
         torch.save(ck, last_path)
         if np.isfinite(va["auc"]) and va["auc"] > best:
             best = va["auc"]
