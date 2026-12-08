@@ -10,6 +10,7 @@ Outputs (PNG + EPS) in runs/<campaign>_eval/<run>/inspect_eta/:
   eff_vs_et_by_abseta_{gun,signal}   |eta| < 1.2, 1.2-1.3, 1.3-1.479
   frac_edge_vs_et            fraction of objects with |eta| > 1.3 per ET bin (gun, H->AA, bkg)
   eff_vs_et_by_abseta_gun_mA{lo}-{hi}   same as above per true-m_A slice
+  eff_vs_eta_by_et_{gun,signal}      efficiency vs SC eta, one curve per ET slice
 """
 import argparse
 import os
@@ -36,6 +37,8 @@ def eff_points(x, sel, passed, edges, min_n=15):
         n = int(m.sum())
         if n >= min_n:
             e = passed[m].mean(); xs.append(0.5 * (lo + hi)); ys.append(e); es.append(np.sqrt(e * (1 - e) / n))
+        elif xs and not np.isnan(ys[-1]):   # break the line across bins with too few objects
+            xs.append(0.5 * (lo + hi)); ys.append(np.nan); es.append(np.nan)
     return xs, ys, es
 
 
@@ -103,6 +106,24 @@ def main():
         plt.grid(True, alpha=0.3)
         plt.legend(title=f"particle gun {lo_m:g}≤$m_A$<{hi_m:g} GeV, {note}", loc="lower right", fontsize=11)
         cms_label(); save(out, f"eff_vs_et_by_abseta_gun_mA{lo_m:g}-{hi_m:g}".replace(".", "p"))
+
+    # 2b. eff vs eta, one curve per ET slice
+    et_slices = [(50, 70), (70, 100), (100, 150), (150, 300), (300, 500), (500, np.inf)]
+    cols = plt.get_cmap("viridis")(np.linspace(0, 0.92, len(et_slices)))
+    for who, base, lab in (("gun", gun, "particle gun"), ("signal", haa, "signal (H→AA)")):
+        plt.figure(figsize=(10, 7))
+        for (lo, hi), col in zip(et_slices, cols):
+            sel = base & (pt >= lo) & (pt < hi)
+            xs, ys, es = eff_points(eta, sel, passed, edges, min_n=8)
+            l = f"{lo:g}≤$E_T$<{hi:g} GeV" if np.isfinite(hi) else f"$E_T$≥{lo:g} GeV"
+            plt.errorbar(xs, ys, yerr=es, xerr=0.05, ls="-", marker="o", ms=3.5, lw=1.4, color=col,
+                         capsize=1.5, elinewidth=0.7, label=f"{l} (n={int(sel.sum())})")
+        for v in (-1.479, 1.479):
+            plt.axvline(v, color="gray", ls="--", lw=1)
+        plt.ylim(0, 1.05); plt.xlim(-1.55, 1.55)
+        plt.xlabel(r"SC $\eta$"); plt.ylabel("efficiency"); plt.grid(True, alpha=0.3)
+        plt.legend(title=f"{lab}, {note}", loc="upper center", bbox_to_anchor=(0.5, -0.12), ncol=2, fontsize=11)
+        cms_label(); save(out, f"eff_vs_eta_by_et_{who}")
 
     # 3. fraction of edge objects vs ET
     plt.figure(figsize=(9, 6.5))
