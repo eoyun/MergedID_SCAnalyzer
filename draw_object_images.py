@@ -4,7 +4,8 @@
 Selection (particle gun by default): ET in [et_min, et_max) AND (gen dR in [dr_min, dr_max)
 OR true m_A in [m_min, m_max)). Up to --n objects are drawn (random, fixed seed), sorted by
 classifier score (lowest first), 25 per page. Panel text: m_A, dR, ET, score, PASS/FAIL at the
-WP threshold (bkg fake rate --wp %, threshold from background with ET >= 50).
+WP threshold (bkg fake rate --wp %, threshold from background with ET >= 50), and the
+supercluster eta / phi read from the raw file (SC_eta_EB/EE, SC_phi_EB/EE).
 
 Usage:
   draw_object_images.py --campaign dr0p2_mptflat_v1 --run cross_pt50_eb \
@@ -60,10 +61,19 @@ def main():
     out = f"{d}/inspect_{tag}"
     os.makedirs(out, exist_ok=True)
     calo_key = "SC_energy" if det == "eb" else "EE_seed_energy"
+    eta_k, phi_k = ("SC_eta_EB", "SC_phi_EB") if det == "eb" else ("SC_eta_EE", "SC_phi_EE")
+    with h5py.File(comp, "r") as f:
+        raw_files = f["raw_file"][:]; raw_obj = f["object_idx"][:]
+    sc_eta, sc_phi = {}, {}
+    for r in rows:                                   # SC eta/phi from the raw file of each object
+        ci = int(oidx[r])
+        rf = raw_files[ci].decode() if isinstance(raw_files[ci], bytes) else str(raw_files[ci])
+        with h5py.File(rf, "r") as rh:
+            sc_eta[r] = float(rh[eta_k][int(raw_obj[ci])]); sc_phi[r] = float(rh[phi_k][int(raw_obj[ci])])
     with h5py.File(comp, "r") as f:
         for page, start in enumerate(range(0, len(rows), 25)):
             chunk = rows[start:start + 25]
-            fig, axes = plt.subplots(5, 5, figsize=(20, 21))
+            fig, axes = plt.subplots(5, 5, figsize=(20, 23))
             for ax in axes.ravel():
                 ax.axis("off")
             for ax, r in zip(axes.ravel(), chunk):
@@ -81,6 +91,7 @@ def main():
                                    label=t)
                 ok = score[r] >= thr
                 ax.set_title(f"$m_A$={am[r]:.1f} ΔR={adr[r]:.3f} $E_T$={pt[r]:.0f}\n"
+                             f"η={sc_eta[r]:+.3f} φ={sc_phi[r]:+.3f}\n"
                              f"score={score[r]:.3f} {'PASS' if ok else 'FAIL'}",
                              fontsize=11, color=("green" if ok else "red"))
                 ax.set_xlim(-0.5, 31.5); ax.set_ylim(-0.5, 31.5); ax.axis("on")
@@ -89,7 +100,7 @@ def main():
             if h:
                 fig.legend(h, l, loc="lower center", ncol=3, fontsize=14, title="tracks (size ~ log pT)")
             fig.suptitle(f"{a.campaign}/{a.run}  {a.sample}  {tag}  (WP {a.wp:g}%, thr {thr:.3f})", fontsize=15)
-            fig.tight_layout(rect=(0, 0.03, 1, 0.97))
+            fig.tight_layout(rect=(0, 0.03, 1, 0.97), h_pad=3.0)
             fig.savefig(f"{out}/objects_p{page + 1:02d}.png", dpi=80); plt.close(fig)
     print(f"[done] {out}", flush=True)
 
