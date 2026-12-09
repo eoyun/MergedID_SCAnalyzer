@@ -13,6 +13,7 @@ Outputs (PNG + EPS) in runs/<campaign>_eval/<run>/inspect_eta/:
   eff_vs_eta_by_et_{gun,signal}      efficiency vs SC eta, one curve per ET slice
   eff_vs_eta_by_dr_{gun,signal}      efficiency vs SC eta, one curve per gen-dR slice (ET >= 50)
   eff_vs_eta_by_mass_{gun,signal}    efficiency vs SC eta, one curve per m_A slice / point (ET >= 50)
+  eff_vs_abseta_by_{dr,mass}_{gun,signal}_ET70-100   same, 70 <= ET < 100 only, folded |eta| in wide bins
 """
 import argparse
 import os
@@ -150,6 +151,27 @@ def main():
     for who, base, lab in (("gun", gun, "particle gun"), ("signal", haa, "signal (H→AA)")):
         eta_plot(f"eff_vs_eta_by_dr_{who}", base, dr_sl, lab)
         eta_plot(f"eff_vs_eta_by_mass_{who}", base, m_sl[who], lab)
+
+    # 2d. same slices, 70 <= ET < 100 only, folded |eta| in wide bins (gun has ~300 objects here)
+    ae_edges = np.array([0.0, 0.3, 0.6, 0.9, 1.2, 1.3, 1.4, 1.479])
+    et_w = (pt >= 70) & (pt < 100)
+    for who, base, lab in (("gun", gun, "particle gun"), ("signal", haa, "signal (H→AA)")):
+        for kind, slices in (("dr", dr_sl), ("mass", m_sl[who])):
+            cols = plt.get_cmap("viridis")(np.linspace(0, 0.92, len(slices)))
+            plt.figure(figsize=(10, 7))
+            for (l, m), col in zip(slices, cols):
+                sel = base & m & et_w
+                xs, ys, es = eff_points(ae, sel, passed, ae_edges, min_n=5)
+                xe = [0.5 * (ae_edges[i + 1] - ae_edges[i]) for i in range(len(ae_edges) - 1)
+                      if 0.5 * (ae_edges[i] + ae_edges[i + 1]) in xs]
+                plt.errorbar(xs, ys, yerr=es, ls="-", marker="o", ms=4, lw=1.5, color=col, capsize=2,
+                             elinewidth=0.8, label=f"{l} (n={int(sel.sum())})")
+            plt.axvline(1.479, color="gray", ls="--", lw=1)
+            plt.ylim(0, 1.05); plt.xlim(0, 1.5)
+            plt.xlabel(r"SC $|\eta|$"); plt.ylabel("efficiency"); plt.grid(True, alpha=0.3)
+            plt.legend(title=f"{lab}, 70≤$E_T$<100 GeV, {note}", loc="upper center",
+                       bbox_to_anchor=(0.5, -0.12), ncol=2, fontsize=11)
+            cms_label(); save(out, f"eff_vs_abseta_by_{kind}_{who}_ET70-100")
 
     # 3. fraction of edge objects vs ET
     plt.figure(figsize=(9, 6.5))
