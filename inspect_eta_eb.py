@@ -11,6 +11,8 @@ Outputs (PNG + EPS) in runs/<campaign>_eval/<run>/inspect_eta/:
   frac_edge_vs_et            fraction of objects with |eta| > 1.3 per ET bin (gun, H->AA, bkg)
   eff_vs_et_by_abseta_gun_mA{lo}-{hi}   same as above per true-m_A slice
   eff_vs_eta_by_et_{gun,signal}      efficiency vs SC eta, one curve per ET slice
+  eff_vs_eta_by_dr_{gun,signal}      efficiency vs SC eta, one curve per gen-dR slice (ET >= 50)
+  eff_vs_eta_by_mass_{gun,signal}    efficiency vs SC eta, one curve per m_A slice / point (ET >= 50)
 """
 import argparse
 import os
@@ -124,6 +126,30 @@ def main():
         plt.xlabel(r"SC $\eta$"); plt.ylabel("efficiency"); plt.grid(True, alpha=0.3)
         plt.legend(title=f"{lab}, {note}", loc="upper center", bbox_to_anchor=(0.5, -0.12), ncol=2, fontsize=11)
         cms_label(); save(out, f"eff_vs_eta_by_et_{who}")
+
+    # 2c. eff vs eta, one curve per gen-dR slice and per m_A slice (objects with ET >= 50)
+    def eta_plot(name, base, slices, title):
+        cols = plt.get_cmap("viridis")(np.linspace(0, 0.92, len(slices)))
+        plt.figure(figsize=(10, 7))
+        for (l, m), col in zip(slices, cols):
+            sel = base & m & (pt >= 50)
+            xs, ys, es = eff_points(eta, sel, passed, edges, min_n=8)
+            plt.errorbar(xs, ys, yerr=es, xerr=0.05, ls="-", marker="o", ms=3.5, lw=1.4, color=col,
+                         capsize=1.5, elinewidth=0.7, label=f"{l} (n={int(sel.sum())})")
+        for v in (-1.479, 1.479):
+            plt.axvline(v, color="gray", ls="--", lw=1)
+        plt.ylim(0, 1.05); plt.xlim(-1.55, 1.55)
+        plt.xlabel(r"SC $\eta$"); plt.ylabel("efficiency"); plt.grid(True, alpha=0.3)
+        plt.legend(title=f"{title}, $E_T$≥50, {note}", loc="upper center", bbox_to_anchor=(0.5, -0.12),
+                   ncol=2, fontsize=11)
+        cms_label(); save(out, name)
+    dr_sl = [(f"{lo:g}≤ΔR<{hi:g}", (adr >= lo) & (adr < hi)) for lo, hi in M.SLICE_DR]
+    nom = M.nominal_point(np.where(haa, am, 1.0))
+    m_sl = {"gun": [(f"{lo:g}≤$m_A$<{hi:g} GeV", (am >= lo) & (am < hi)) for lo, hi in M.SLICE_MASS_GUN],
+            "signal": [(f"$m_A$={m:g} GeV", nom == m) for m in M.SIG_POINTS]}
+    for who, base, lab in (("gun", gun, "particle gun"), ("signal", haa, "signal (H→AA)")):
+        eta_plot(f"eff_vs_eta_by_dr_{who}", base, dr_sl, lab)
+        eta_plot(f"eff_vs_eta_by_mass_{who}", base, m_sl[who], lab)
 
     # 3. fraction of edge objects vs ET
     plt.figure(figsize=(9, 6.5))
