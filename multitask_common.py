@@ -88,6 +88,23 @@ def multitask_loss_wsum(cls_logit, reg_mu, label, mass_target, sig_mask, weight=
     return bce + lam * mae, bce.detach(), mae.detach()
 
 
+def distance_corr(x, y, w, power=2):
+    """Weighted distance correlation (DisCo, Kasieczka & Shih, arXiv:2001.05310) between 1D
+    tensors x and y; w = per-entry weights normalised to mean 1. power=2 returns dCorr^2."""
+    n = x.shape[0]
+    a = (x.view(-1, 1) - x.view(1, -1)).abs()
+    b = (y.view(-1, 1) - y.view(1, -1)).abs()
+    a_row = (a * w).mean(dim=1)
+    b_row = (b * w).mean(dim=1)
+    A = a - a_row.view(1, -1) - a_row.view(-1, 1) + (a_row * w).mean()
+    B = b - b_row.view(1, -1) - b_row.view(-1, 1) + (b_row * w).mean()
+    ab = ((A * B * w).mean(dim=1) * w).mean()
+    aa = ((A * A * w).mean(dim=1) * w).mean()
+    bb = ((B * B * w).mean(dim=1) * w).mean()
+    denom = (aa * bb).clamp_min(1e-12)
+    return ab ** 2 / denom if power == 2 else ab / denom.sqrt()
+
+
 # --------------------------------------------------------------------------- #
 # Metrics (masses in GeV)
 # --------------------------------------------------------------------------- #

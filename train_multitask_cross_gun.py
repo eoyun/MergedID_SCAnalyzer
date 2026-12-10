@@ -97,11 +97,12 @@ def flat_pt_mpt_factors(manifest, a_mass_all, x_edges, pt_edges, min_count=20, i
     return fac, cf, cnt
 
 
-def run_epoch(model, loader, device, a_mass_all, lam, optimizer=None, bce_norm="mean"):
+def run_epoch(model, loader, device, a_mass_all, lam, optimizer=None, bce_norm="mean", disco_lambda=0.0):
     is_train = optimizer is not None
     model.train() if is_train else model.eval()
     tot = 0.0
     tot_bce = tot_mae = 0.0
+    tot_dc, n_dc = 0.0, 0
     n = 0
     S_score, S_label, S_mpred, S_mtrue, S_sig, S_pt = [], [], [], [], [], []
     for batch in loader:
@@ -123,6 +124,14 @@ def run_epoch(model, loader, device, a_mass_all, lam, optimizer=None, bce_norm="
             cls, reg = model(image, points, mask)
             loss_fn = mc.multitask_loss_wsum if bce_norm == "wsum" else mc.multitask_loss
             loss, bce, mae = loss_fn(cls, reg, label, mass, sig, weight, lam)
+            if disco_lambda > 0:   # decorrelate the background score from log(ET) (DisCo)
+                bk = label < 0.5
+                if int(bk.sum()) >= 4:
+                    wb = weight[bk].float(); wb = wb / wb.mean().clamp_min(1e-30)
+                    ptb = batch["pt"].to(device, non_blocking=True)[bk].float().clamp_min(1.0)
+                    dc = mc.distance_corr(torch.sigmoid(cls[bk]), torch.log(ptb), wb)
+                    loss = loss + disco_lambda * dc
+                    tot_dc += float(dc.detach().cpu()); n_dc += 1
             if is_train:
                 loss.backward()
                 optimizer.step()
@@ -137,6 +146,7 @@ def run_epoch(model, loader, device, a_mass_all, lam, optimizer=None, bce_norm="
         S_pt.append(batch["pt"].numpy())
     label_all = np.concatenate(S_label)
     pack = {"loss": tot / max(n, 1), "bce": tot_bce / max(n, 1), "mae_logm": tot_mae / max(n, 1),
+            "disco": tot_dc / max(n_dc, 1),
             "score": np.concatenate(S_score), "label": label_all,
             "weight": np.ones(len(label_all)), "pt": np.concatenate(S_pt),
             "m_pred": np.concatenate(S_mpred), "m_true": np.concatenate(S_mtrue),
@@ -168,6 +178,8 @@ def parse_args():
     p.add_argument("--lam", type=float, default=1.0)
     p.add_argument("--energy-norm", choices=("none", "total", "standardize", "es_scale", "max"), default="none",
                    help="cell-energy normalisation of the image, see energy_norm.py; none = original log1p(E)")
+    p.add_argument("--disco-lambda", type=float, default=0.0,
+                   help="weight of the DisCo penalty dCorr^2(score, log ET) on background (0 = off)")
     p.add_argument("--bce-norm", choices=("mean", "wsum"), default="mean",
                    help="mean = original multitask_loss (BCE = mean(w*l), ~1e-6 with sum-to-1 class weights); "
                         "wsum = weighted mean sum(w*l)/sum(w)")
@@ -303,13 +315,14 @@ def main():
             hist = rck.get("history", hist)
             print(f"[resume] from epoch {rck.get('epoch')} -> start {start_epoch}", flush=True)
     for epoch in range(start_epoch, args.epochs + 1):
-        tr = run_epoch(model, train_loader, device, a_mass_all, args.lam, opt, args.bce_norm)
-        va = run_epoch(model, val_loader, device, a_mass_all, args.lam, None, args.bce_norm)
+        tr = run_epoch(model, train_loader, device, a_mass_all, args.lam, opt, args.bce_norm, args.disco_lambda)
+        va = run_epoch(model, val_loader, device, a_mass_all, args.lam, None, args.bce_norm, args.disco_lambda)
         vm = mc.regression_metrics(va["m_true"][va["is_sig"]], va["m_pred"][va["is_sig"]])
         sched.step(va["auc"] if np.isfinite(va["auc"]) else -1.0)
         hist.append({"epoch": epoch, "train_loss": tr["loss"], "val_loss": va["loss"],
                      "train_bce": tr["bce"], "train_mae_logm": tr["mae_logm"],
                      "val_bce": va["bce"], "val_mae_logm": va["mae_logm"],
+                     "train_disco": tr["disco"], "val_disco": va["disco"],
                      "val_auc": va["auc"], "val_mass_mae": vm["mae"]})
         print(f"[epoch {epoch}] val_auc={va['auc']:.4f} val_mass_mae={vm['mae']:.4f}", flush=True)
         ck = {"epoch": epoch, "model_state_dict": model.state_dict(),
@@ -330,8 +343,8 @@ def main():
 
     ckpt = torch.load(best_path, map_location=device)
     model.load_state_dict(ckpt["model_state_dict"])
-    val = run_epoch(model, val_loader, device, a_mass_all, args.lam, None, args.bce_norm)
-    test = run_epoch(model, test_loader, device, a_mass_all, args.lam, None, args.bce_norm)
+    val = run_epoch(model, val_loader, device, a_mass_all, args.lam, None, args.bce_norm, args.disco_lambda)
+    test = run_epoch(model, test_loader, device, a_mass_all, args.lam, None, args.bce_norm, args.disco_lambda)
     sig = test["is_sig"]
 
     save_roc_plot(test["label"], test["score"], test["weight"], output_dir / "roc_test.png")
