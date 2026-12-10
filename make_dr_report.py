@@ -341,8 +341,31 @@ def plot_2d_eff(out, fname, pt, a_mass, score, gun, sig, thr, wp, thr_note):
     fig.tight_layout(); fig.savefig(os.path.join(out, fname + E.PLOT_EXT)); plt.close(fig)
 
 
+def etbin_calibrate(score, pt, bkg, edges, min_bkg=200):
+    """Per-ET-bin background percentile of each score: inside every ET bin the background
+    becomes uniform in [0, 1], so ONE threshold at (1 - WP) gives a background fake rate of WP
+    in every ET bin (= an ET-dependent threshold on the raw score). Consecutive bins are merged
+    until each group holds >= min_bkg background objects (the last group joins the previous)."""
+    groups, cur = [], [edges[0]]
+    for hi in edges[1:]:
+        cur.append(hi)
+        if (bkg & (pt >= cur[0]) & (pt < hi)).sum() >= min_bkg:
+            groups.append((cur[0], hi)); cur = [hi]
+    if len(cur) > 1:
+        if groups:
+            groups[-1] = (groups[-1][0], cur[-1])
+        else:
+            groups.append((cur[0], cur[-1]))
+    cal = np.zeros_like(score, dtype=np.float64)
+    for lo, hi in groups:
+        m = (pt >= lo) & (pt < hi)
+        sb = np.sort(score[bkg & m])
+        cal[m] = np.searchsorted(sb, score[m], side="right") / max(len(sb), 1)
+    return cal, groups
+
+
 def make(campaign, run, compact_dir, dr_max, thr_min_et=0.0, mass_split=None, vs_mass=False,
-         collapse=False):
+         collapse=False, thr_mode="global"):
     d = os.path.join(BASE, "runs", f"{campaign}_eval", run)
     det = "eb" if "_eb" in run else "ee"
     compact = os.path.join(BASE, compact_dir, f"eval_{det}.h5")
@@ -364,6 +387,12 @@ def make(campaign, run, compact_dir, dr_max, thr_min_et=0.0, mass_split=None, vs
     thr_bkg = bkg & (pt >= thr_min_et)
     note = f" (thr: bkg $E_T$≥{thr_min_et:g})" if thr_min_et > 0 else ""
     out = os.path.join(d, "report" if thr_min_et <= 0 else f"report_thrET{thr_min_et:g}")
+    if thr_mode == "etbin":   # ET-dependent threshold: background fake rate = WP in every ET bin
+        score, groups = etbin_calibrate(score, pt, bkg, PT_EDGES)
+        thr_bkg = bkg
+        note = " (thr per $E_T$ bin)"
+        out = os.path.join(d, "report_thrETbin")
+        print(f"[etbin] ET groups: {[(float(a), float(b)) for a, b in groups]}", flush=True)
     os.makedirs(out, exist_ok=True)
     for ext in (".png", ".eps"):
         E.PLOT_EXT = ext
@@ -416,7 +445,8 @@ def make(campaign, run, compact_dir, dr_max, thr_min_et=0.0, mass_split=None, vs
                 plot_eff_vs_mass(out, f"eff_vs_mass_bkg{wtag}", score, a_mass, gun, sig, thr, wp, note)
                 plot_2d_eff(out, f"eff_et_vs_mass_bkg{wtag}", pt, a_mass, score, gun, sig, thr, wp, note)
         E.plot_9curve(out, pt, score, gun, sig, bkg, run, thr_mask=thr_bkg)
-        plot_threshold_diagnostics(d, campaign, run, pt, score, gun, bkg)
+        if thr_mode == "global":   # diagnostics compare thresholds on the raw score
+            plot_threshold_diagnostics(d, campaign, run, pt, score, gun, bkg)
         E.plot_signal_pred_1d(out, a_mass[sig], m_pred[sig], run)
         os.replace(os.path.join(out, "mass_pred_dist_signal" + ext),
                    os.path.join(out, f"mass_pred_dist_signal_{tag}{ext}"))
@@ -431,6 +461,8 @@ def main():
     ap.add_argument("--campaign", required=True, help="e.g. dr0p2_v1")
     ap.add_argument("--eval-compact-dir", required=True, help="e.g. compact_dr0p2_eval (under /eos/.../4l)")
     ap.add_argument("--signal-dr-max", type=float, default=0.2)
+    ap.add_argument("--thr-mode", choices=("global", "etbin"), default="global",
+                    help="etbin: threshold per ET bin (bkg fake = WP in every ET bin) -> report_thrETbin/")
     ap.add_argument("--thr-min-et", type=float, default=0.0,
                     help="set the WP threshold from background with ET >= this (e.g. the training cut); 0 = all")
     ap.add_argument("--mass-split", type=float, default=None,
@@ -446,7 +478,8 @@ def main():
     if not runs:
         print("no evaluated runs found"); return
     for r in runs:
-        make(a.campaign, r, a.eval_compact_dir, a.signal_dr_max, a.thr_min_et, a.mass_split, a.vs_mass, a.collapse)
+        make(a.campaign, r, a.eval_compact_dir, a.signal_dr_max, a.thr_min_et, a.mass_split, a.vs_mass, a.collapse,
+             a.thr_mode)
 
 
 if __name__ == "__main__":

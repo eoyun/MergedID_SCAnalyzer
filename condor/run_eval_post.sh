@@ -26,6 +26,8 @@ if [[ "$kind" == "multitask" ]]; then
     python3 make_dr_report.py --campaign "$camp" --eval-compact-dir "$cdir" --thr-min-et $t \
         --mass-split 10 --vs-mass --collapse "$run"
   done
+  python3 make_dr_report.py --campaign "$camp" --eval-compact-dir "$cdir" --thr-mode etbin \
+      --mass-split 10 --vs-mass --collapse "$run"
 fi
 for h in 250 750 2000; do for e in "" "--eps"; do
   python3 regen_gunheavy_eval_hmass.py --compact-dir "$cdir" --hmass $h $e "$D"
@@ -43,7 +45,7 @@ for ext in ([".png"] if kind == "multitask" else [".png", ".eps"]):
 PY2
 for f in "$D"/mass_pred_dist_signal.*; do xrdcp -f -p "$f" "$X$E/runs/${camp}_eval/$run/$(basename "$f")"; done
 rm -f "$D/eval_predictions.npz"
-for sub in report report_thrET50 diagnostics H250 H750 H2000; do
+for sub in report report_thrET50 report_thrETbin diagnostics H250 H750 H2000; do
   [[ -d "$D/$sub" ]] || continue
   for f in "$D/$sub"/*; do
     ok=0; for a in 1 2 3; do xrdcp -f -p "$f" "$X$E/runs/${camp}_eval/$run/$sub/$(basename "$f")" && { ok=1; break; }; sleep 15; done
