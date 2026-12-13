@@ -37,6 +37,8 @@ def main():
     ap.add_argument("--m-min", type=float, default=25); ap.add_argument("--m-max", type=float, default=50)
     ap.add_argument("--n", type=int, default=100); ap.add_argument("--wp", type=float, default=5.0)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--single", action="store_true",
+                    help="one canvas per object -> <out>/single/obj_NNN.png (same selection/order)")
     a = ap.parse_args()
 
     det = "eb" if "_eb" in a.run else "ee"
@@ -70,6 +72,44 @@ def main():
         rf = raw_files[ci].decode() if isinstance(raw_files[ci], bytes) else str(raw_files[ci])
         with h5py.File(rf, "r") as rh:
             sc_eta[r] = float(rh[eta_k][int(raw_obj[ci])]); sc_phi[r] = float(rh[phi_k][int(raw_obj[ci])])
+    def draw_panel(ax, f, r, title_fs=11):
+        ci = int(oidx[r])                     # compact row
+        img = np.clip(f[calo_key][ci].astype(np.float32), 0, None)
+        im = ax.imshow(np.where(img > 0, img, np.nan), origin="lower", cmap="viridis",
+                       norm=LogNorm(vmin=max(img[img > 0].min(), 1e-2) if (img > 0).any() else 1e-2,
+                                    vmax=max(img.max(), 1e-1)))
+        for t, (mk, col) in TRACK_STYLE.items():
+            idx = np.asarray(f[f"{det.upper()}_track_pt_{t}_idx"][ci], dtype=np.int64)
+            val = np.asarray(f[f"{det.upper()}_track_pt_{t}_val"][ci], dtype=np.float32)
+            if idx.size:   # tracks live on a 512 grid, the calo map is 32x32
+                ax.scatter((idx % 512) / 16.0 - 0.5, (idx // 512) / 16.0 - 0.5,
+                           s=20 + 60 * np.log1p(val) / 5, marker=mk, c=col, linewidths=1.2, label=t)
+        ok = score[r] >= thr
+        ax.set_title(f"$m_A$={am[r]:.1f} ΔR={adr[r]:.3f} $E_T$={pt[r]:.0f}\n"
+                     f"η={sc_eta[r]:+.3f} φ={sc_phi[r]:+.3f}\n"
+                     f"score={score[r]:.3f} {'PASS' if ok else 'FAIL'}",
+                     fontsize=title_fs, color=("green" if ok else "red"))
+        ax.set_xlim(-0.5, 31.5); ax.set_ylim(-0.5, 31.5); ax.axis("on")
+        ax.set_xticks([]); ax.set_yticks([])
+        return im
+
+    if a.single:
+        sdir = f"{out}/single"
+        os.makedirs(sdir, exist_ok=True)
+        with h5py.File(comp, "r") as f:
+            for k, r in enumerate(rows):
+                fig, ax = plt.subplots(figsize=(7, 7.4))
+                im = draw_panel(ax, f, r, title_fs=14)
+                fig.colorbar(im, ax=ax, fraction=0.046, pad=0.03, label="cell energy [GeV]")
+                h, l = ax.get_legend_handles_labels()
+                if h:
+                    ax.legend(h, l, loc="upper right", fontsize=10, title="tracks", title_fontsize=10)
+                fig.suptitle(f"{a.campaign}/{a.run}  {a.sample}  #{k + 1:03d}  (WP {a.wp:g}%, thr {thr:.3f})",
+                             fontsize=10)
+                fig.tight_layout()
+                fig.savefig(f"{sdir}/obj_{k + 1:03d}.png", dpi=100); plt.close(fig)
+        print(f"[done] {sdir} ({len(rows)} files)", flush=True)
+        return
     with h5py.File(comp, "r") as f:
         for page, start in enumerate(range(0, len(rows), 25)):
             chunk = rows[start:start + 25]
