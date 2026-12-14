@@ -19,7 +19,7 @@ Written to runs/<campaign>_eval/<run>/report/ (PNG + EPS):
   eff_vs_pt_by_{mass,dr}_{gun,signal}_bkg*       eff vs ET in m_A / gen-dR slices
   collapse_dr_by_{mass,et}_bkg*                  (--collapse) gun eff vs dR per m_A / ET slice
   diagnostics/gun_eff_threshold_comparison_bkg*  training-test eff vs eval gun eff (two thresholds)
-  eff_vs_mass_allWP, eff_vs_mass_allWP_0to50_gun (gun only, m_A 0-50), eff_vs_mass_bkg*, eff_et_vs_mass_bkg*, et_vs_mass_counts   (--vs-mass)
+  eff_vs_mass_allWP, eff_vs_mass_allWP_0to50 (m_A 0-50), eff_vs_mass_bkg*, eff_et_vs_mass_bkg*, et_vs_mass_counts   (--vs-mass)
   eff_vs_{pt,dr}_bkg*_msplit<cut>                (--mass-split) particle gun split at m_A < / >= cut
 
 Usage:
@@ -49,7 +49,7 @@ DR_EDGES = np.array(sorted({round(k * 10.0 ** e, 6) for e in (-4, -3, -2) for k 
 MIN_DENOM = 20
 # --vs-mass: true m_A bins (gun, continuous) and ET bins for the 2D maps
 MASS_EDGES = np.array([0.0, 0.2, 0.4, 0.8, 1.2, 2.0, 3.0, 4.0, 6.0, 8.0, 10.0, 12.0])
-# full gun mass range (eff_vs_mass_allWP_0to50_gun): fine below 4 GeV, then wider
+# full mass range (eff_vs_mass_allWP_0to50): fine below 4 GeV, then wider
 MASS_EDGES_FULL = np.array([0.0, 0.2, 0.4, 0.8, 1.2, 2.0, 3.0, 4.0, 6.0, 8.0, 10.0, 12.0, 15.0, 20.0,
                             25.0, 30.0, 35.0, 40.0, 45.0, 50.0])
 SIG_POINTS = (0.4, 1.0, 2.0, 5.0, 10.0)
@@ -451,7 +451,7 @@ def make(campaign, run, compact_dir, dr_max, thr_min_et=0.0, mass_split=None, vs
             thrs = [np.quantile(score[thr_bkg], 1.0 - wp / 100.0) for wp, _ in WPS]
             plot_eff_vs_mass_allwp(out, score, a_mass, gun, sig, thrs, note)
             plot_eff_vs_mass_allwp(out, score, a_mass, gun, sig, thrs, note, edges=MASS_EDGES_FULL,
-                                   draw_signal=False, fname="eff_vs_mass_allWP_0to50_gun")
+                                   fname="eff_vs_mass_allWP_0to50")
             for wp, wtag in WPS:
                 thr = np.quantile(score[thr_bkg], 1.0 - wp / 100.0)
                 plot_eff_vs_mass(out, f"eff_vs_mass_bkg{wtag}", score, a_mass, gun, sig, thr, wp, note)
