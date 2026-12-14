@@ -19,7 +19,7 @@ Written to runs/<campaign>_eval/<run>/report/ (PNG + EPS):
   eff_vs_pt_by_{mass,dr}_{gun,signal}_bkg*       eff vs ET in m_A / gen-dR slices
   collapse_dr_by_{mass,et}_bkg*                  (--collapse) gun eff vs dR per m_A / ET slice
   diagnostics/gun_eff_threshold_comparison_bkg*  training-test eff vs eval gun eff (two thresholds)
-  eff_vs_mass_allWP, eff_vs_mass_bkg*, eff_et_vs_mass_bkg*, et_vs_mass_counts   (--vs-mass)
+  eff_vs_mass_allWP, eff_vs_mass_allWP_0to50_gun (gun only, m_A 0-50), eff_vs_mass_bkg*, eff_et_vs_mass_bkg*, et_vs_mass_counts   (--vs-mass)
   eff_vs_{pt,dr}_bkg*_msplit<cut>                (--mass-split) particle gun split at m_A < / >= cut
 
 Usage:
@@ -49,6 +49,9 @@ DR_EDGES = np.array(sorted({round(k * 10.0 ** e, 6) for e in (-4, -3, -2) for k 
 MIN_DENOM = 20
 # --vs-mass: true m_A bins (gun, continuous) and ET bins for the 2D maps
 MASS_EDGES = np.array([0.0, 0.2, 0.4, 0.8, 1.2, 2.0, 3.0, 4.0, 6.0, 8.0, 10.0, 12.0])
+# full gun mass range (eff_vs_mass_allWP_0to50_gun): fine below 4 GeV, then wider
+MASS_EDGES_FULL = np.array([0.0, 0.2, 0.4, 0.8, 1.2, 2.0, 3.0, 4.0, 6.0, 8.0, 10.0, 12.0, 15.0, 20.0,
+                            25.0, 30.0, 35.0, 40.0, 45.0, 50.0])
 SIG_POINTS = (0.4, 1.0, 2.0, 5.0, 10.0)
 ET2D_EDGES = np.array([20, 30, 50, 70, 100, 150, 200, 300, 500, 1000, 3000], dtype=float)
 STYLE = {"gun": ("particle gun", "tab:blue", "o", "-"),
@@ -178,15 +181,19 @@ def plot_eff_vs_mass(out, fname, score, a_mass, gun, sig, thr, wp, thr_note):
     plt.savefig(os.path.join(out, fname + E.PLOT_EXT)); plt.close()
 
 
-def plot_eff_vs_mass_allwp(out, score, a_mass, gun, sig, thrs, thr_note):
-    """All WPs overlaid: colour = WP; gun = line + circles, H->AA = large triangles."""
+def plot_eff_vs_mass_allwp(out, score, a_mass, gun, sig, thrs, thr_note, edges=MASS_EDGES,
+                           draw_signal=True, fname="eff_vs_mass_allWP"):
+    """All WPs overlaid: colour = WP; gun = line + circles, H->AA = large triangles
+    (draw_signal=False: particle gun only)."""
     nom = nominal_point(np.where(sig, a_mass, 1.0))
     plt.figure(figsize=(9, 6.5))
     for (wp, _), (_, col), thr in zip(WPS, E.WPS, thrs):
         passed = score >= thr
-        xs, ys, ye, xe = eff_curve(a_mass, gun, passed, MASS_EDGES)
+        xs, ys, ye, xe = eff_curve(a_mass, gun, passed, edges)
         plt.errorbar(xs, ys, yerr=ye, xerr=xe, ls="-", marker="o", ms=4, lw=1.6, color=col,
                      capsize=2, elinewidth=0.8, label=f"particle gun, WP {wp:g}%")
+        if not draw_signal:
+            continue
         px, py, pe = [], [], []
         for m0 in SIG_POINTS:
             sel = sig & (nom == m0)
@@ -196,14 +203,17 @@ def plot_eff_vs_mass_allwp(out, score, a_mass, gun, sig, thrs, thr_note):
                 px.append(m0); py.append(e); pe.append(np.sqrt(max(e * (1 - e), 0.0) / n))
         plt.errorbar(px, py, yerr=pe, ls="none", marker="^", ms=10, color=col, mec="black",
                      mew=0.8, capsize=3, label=f"signal (H→AA), WP {wp:g}%")
-    plt.xlim(0.0, MASS_EDGES[-1]); plt.ylim(0.0, 1.05)
+    plt.xlim(0.0, edges[-1]); plt.ylim(0.0, 1.05)
     plt.xlabel("true $m_A$ [GeV]"); plt.ylabel("efficiency")
     plt.grid(True, alpha=0.3)
     h, l = plt.gca().get_legend_handles_labels()   # column 1 = gun, column 2 = signal
-    plt.legend(h[0::2] + h[1::2], l[0::2] + l[1::2], title=f"bkg fake-rate WP{thr_note}",
-               loc="lower right", ncol=2, fontsize=11)
+    if draw_signal:
+        plt.legend(h[0::2] + h[1::2], l[0::2] + l[1::2], title=f"bkg fake-rate WP{thr_note}",
+                   loc="lower right", ncol=2, fontsize=11)
+    else:
+        plt.legend(h, l, title=f"bkg fake-rate WP{thr_note}", loc="lower right", fontsize=11)
     cms_label()
-    plt.savefig(os.path.join(out, "eff_vs_mass_allWP" + E.PLOT_EXT)); plt.close()
+    plt.savefig(os.path.join(out, fname + E.PLOT_EXT)); plt.close()
 
 
 # --collapse: gun eff vs gen dR, one curve per true-m_A bin / per ET slice
@@ -438,8 +448,10 @@ def make(campaign, run, compact_dir, dr_max, thr_min_et=0.0, mass_split=None, vs
                               r"gen $\Delta R$(e, e)   (particle gun)", cmap="plasma")
         if vs_mass:
             plot_2d_counts(out, pt, a_mass, gun, sig)
-            plot_eff_vs_mass_allwp(out, score, a_mass, gun, sig,
-                                   [np.quantile(score[thr_bkg], 1.0 - wp / 100.0) for wp, _ in WPS], note)
+            thrs = [np.quantile(score[thr_bkg], 1.0 - wp / 100.0) for wp, _ in WPS]
+            plot_eff_vs_mass_allwp(out, score, a_mass, gun, sig, thrs, note)
+            plot_eff_vs_mass_allwp(out, score, a_mass, gun, sig, thrs, note, edges=MASS_EDGES_FULL,
+                                   draw_signal=False, fname="eff_vs_mass_allWP_0to50_gun")
             for wp, wtag in WPS:
                 thr = np.quantile(score[thr_bkg], 1.0 - wp / 100.0)
                 plot_eff_vs_mass(out, f"eff_vs_mass_bkg{wtag}", score, a_mass, gun, sig, thr, wp, note)
