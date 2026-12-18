@@ -21,6 +21,7 @@ import numpy as np
 import torch
 import torch.nn as nn
 import torch.optim as optim
+import torch.nn.functional as F
 from torch.utils.data import DataLoader
 
 import multitask_common as mc
@@ -104,6 +105,8 @@ def run_epoch(model, loader, device, a_mass_all, lam, optimizer=None, bce_norm="
     tot_bce = tot_mae = 0.0
     tot_dc, n_dc = 0.0, 0
     n = 0
+    sum_wl = sum_w = sum_abs = 0.0   # epoch-level (whole split) sums for the selection loss
+    n_sig = 0
     S_score, S_label, S_mpred, S_mtrue, S_sig, S_pt = [], [], [], [], [], []
     for batch in loader:
         image = batch["image"].to(device, non_blocking=True)
@@ -137,6 +140,10 @@ def run_epoch(model, loader, device, a_mass_all, lam, optimizer=None, bce_norm="
                 optimizer.step()
         tot += float(loss.detach().cpu())
         tot_bce += float(bce.cpu()); tot_mae += float(mae.cpu())
+        with torch.no_grad():
+            lo = F.binary_cross_entropy_with_logits(cls.detach().float(), label.float(), reduction="none")
+            sum_wl += float((weight * lo).sum()); sum_w += float(weight.sum())
+            sum_abs += float(((reg.detach() - mass).abs() * sig).sum()); n_sig += int(sig.sum())
         n += 1
         S_score.append(torch.sigmoid(cls).detach().cpu().numpy())
         S_label.append(batch["label"].numpy())
@@ -147,6 +154,10 @@ def run_epoch(model, loader, device, a_mass_all, lam, optimizer=None, bce_norm="
     label_all = np.concatenate(S_label)
     pack = {"loss": tot / max(n, 1), "bce": tot_bce / max(n, 1), "mae_logm": tot_mae / max(n, 1),
             "disco": tot_dc / max(n_dc, 1),
+            # selection loss over the whole split: weighted BCE sum(w l)/sum(w) + lam * unweighted
+            # MAE(log m) over signal (+ DisCo, batch-averaged); independent of --bce-norm
+            "loss_sel": sum_wl / max(sum_w, 1e-30) + lam * sum_abs / max(n_sig, 1)
+                        + disco_lambda * (tot_dc / max(n_dc, 1)),
             "score": np.concatenate(S_score), "label": label_all,
             "weight": np.ones(len(label_all)), "pt": np.concatenate(S_pt),
             "m_pred": np.concatenate(S_mpred), "m_true": np.concatenate(S_mtrue),
@@ -183,6 +194,11 @@ def parse_args():
     p.add_argument("--bce-norm", choices=("mean", "wsum"), default="mean",
                    help="mean = original multitask_loss (BCE = mean(w*l), ~1e-6 with sum-to-1 class weights); "
                         "wsum = weighted mean sum(w*l)/sum(w)")
+    p.add_argument("--select-metric", choices=("auc", "val_loss"), default="auc",
+                   help="best_model.pt = epoch with max val AUC (default, original) or min val selection "
+                        "loss (weighted BCE + lam * unweighted MAE(log m) [+ DisCo] over the whole val set)")
+    p.add_argument("--save-val-epochs", action="store_true",
+                   help="write val score / m_pred of every epoch to <output>/val_epochs.npz (re-selection offline)")
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--no-early-stopping", action="store_true")
     p.add_argument("--resume-eos-dir", default=None)
@@ -302,7 +318,7 @@ def main():
     start_epoch = 1
     if args.resume_eos_dir:
         from pipeline import resume as _r
-        _r.stage_in(args.resume_eos_dir, output_dir, ["best_model.pt", "last.pt"])
+        _r.stage_in(args.resume_eos_dir, output_dir, ["best_model.pt", "last.pt", "val_epochs.npz"])
         if last_path.exists():
             rck = torch.load(last_path, map_location=device)
             model.load_state_dict(rck["model_state_dict"])
@@ -323,7 +339,7 @@ def main():
                      "train_bce": tr["bce"], "train_mae_logm": tr["mae_logm"],
                      "val_bce": va["bce"], "val_mae_logm": va["mae_logm"],
                      "train_disco": tr["disco"], "val_disco": va["disco"],
-                     "val_auc": va["auc"], "val_mass_mae": vm["mae"]})
+                     "val_auc": va["auc"], "val_mass_mae": vm["mae"], "val_loss_sel": va["loss_sel"]})
         print(f"[epoch {epoch}] val_auc={va['auc']:.4f} val_mass_mae={vm['mae']:.4f}", flush=True)
         ck = {"epoch": epoch, "model_state_dict": model.state_dict(),
               "optimizer_state_dict": opt.state_dict(),
@@ -331,8 +347,18 @@ def main():
               "best_metric": best, "history": hist,
               "args": {k: (str(v) if isinstance(v, Path) else v) for k, v in vars(args).items()}}
         torch.save(ck, last_path)
-        if np.isfinite(va["auc"]) and va["auc"] > best:
-            best = va["auc"]
+        if args.save_val_epochs:   # one top-level file (run_job.sh stages out top-level files only)
+            vp = output_dir / "val_epochs.npz"
+            prev = dict(np.load(vp)) if vp.exists() else {}
+            keep = prev.get("epoch", np.zeros(0, int)) < epoch            # drop epochs redone after resume
+            stack = lambda k, v: np.concatenate([prev[k][keep], v[None]]) if k in prev else v[None]
+            np.savez_compressed(vp, label=va["label"], m_true=va["m_true"], pt=va["pt"],
+                                epoch=np.append(prev.get("epoch", np.zeros(0, int))[keep], epoch),
+                                score=stack("score", va["score"].astype(np.float16)),
+                                m_pred=stack("m_pred", va["m_pred"].astype(np.float16)))
+        metric = va["auc"] if args.select_metric == "auc" else -va["loss_sel"]   # higher = better
+        if np.isfinite(metric) and metric > best:
+            best = metric
             ck["best_metric"] = best
             torch.save(ck, best_path)
         if args.resume_eos_dir:
@@ -340,6 +366,8 @@ def main():
             _r.push(args.resume_eos_dir, last_path)
             if best_path.exists():
                 _r.push(args.resume_eos_dir, best_path)
+            if args.save_val_epochs:
+                _r.push(args.resume_eos_dir, output_dir / "val_epochs.npz")
 
     ckpt = torch.load(best_path, map_location=device)
     model.load_state_dict(ckpt["model_state_dict"])
