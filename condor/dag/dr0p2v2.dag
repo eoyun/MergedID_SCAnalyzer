@@ -1,0 +1,56 @@
+JOB weights condor/dag/weights_gun.sub
+VARS weights arguments="MiniAOD_dr0p2_v2 HToEleEle_dr03_full dr0p2v2 50"
+RETRY weights 1
+JOB compact_eb condor/dag/compact_gun.sub
+VARS compact_eb arguments="dr0p2v2_pt50 compact_dr0p2v2_pt50 dr0p2v2 eb"
+RETRY compact_eb 1
+JOB compact_ee condor/dag/compact_gun.sub
+VARS compact_ee arguments="dr0p2v2_pt50 compact_dr0p2v2_pt50 dr0p2v2 ee"
+RETRY compact_ee 1
+PARENT weights CHILD compact_eb compact_ee
+JOB evalcompact condor/dag/gun_eval_compact.sub
+VARS evalcompact arguments="MiniAOD_dr0p2_v2 HToEleEle_dr03_full compact_dr0p2v2_eval"
+RETRY evalcompact 1
+JOB adr condor/dag/eval_adr.sub
+VARS adr arguments="compact_dr0p2v2_eval"
+RETRY adr 1
+PARENT evalcompact CHILD adr
+JOB train_eb condor/dag/train_multitask_generic.sub
+VARS train_eb arguments="train_multitask_cross_gun.py --detector eb --compact /eos/user/y/yeo/4l/compact_dr0p2v2_pt50/dr0p2v2_eb.h5 --output-dir /eos/user/y/yeo/4l/runs/dr0p2v2_bcefix_lamold_vloss_v1/cross_pt50_eb --track-types Lost,PF,GSF --backbone resnet18 --epochs 50 --no-early-stopping --batch-size 16 --lr 1e-4 --num-workers 8 --flat-pt-mpt --bce-norm wsum --lam-match-old-bce --select-metric val_loss --save-val-epochs" mem="48 GB" camp="dr0p2v2_bcefix_lamold_vloss_v1"
+RETRY train_eb 2
+JOB eval_eb condor/dag/eval_gun.sub
+VARS eval_eb arguments="compact_dr0p2v2_eval dr0p2v2_bcefix_lamold_vloss_v1 eb 0 cross_pt50_eb"
+PRIORITY eval_eb 10
+RETRY eval_eb 2
+JOB post_eb condor/dag/eval_post.sub
+VARS post_eb arguments="compact_dr0p2v2_eval dr0p2v2_bcefix_lamold_vloss_v1 cross_pt50_eb multitask"
+RETRY post_eb 2
+PARENT compact_eb CHILD train_eb
+PARENT train_eb evalcompact CHILD eval_eb
+PARENT eval_eb adr CHILD post_eb
+JOB train_ee_es condor/dag/train_multitask_generic.sub
+VARS train_ee_es arguments="train_multitask_cross_gun.py --detector ee --compact /eos/user/y/yeo/4l/compact_dr0p2v2_pt50/dr0p2v2_ee.h5 --output-dir /eos/user/y/yeo/4l/runs/dr0p2v2_bcefix_lamold_vloss_v1/cross_pt50_ee_es --track-types Lost,PF,GSF --backbone resnet18 --epochs 50 --no-early-stopping --batch-size 16 --lr 1e-4 --num-workers 8 --flat-pt-mpt --bce-norm wsum --lam-match-old-bce --select-metric val_loss --save-val-epochs" mem="24 GB" camp="dr0p2v2_bcefix_lamold_vloss_v1"
+RETRY train_ee_es 2
+JOB eval_ee_es condor/dag/eval_gun.sub
+VARS eval_ee_es arguments="compact_dr0p2v2_eval dr0p2v2_bcefix_lamold_vloss_v1 ee 0 cross_pt50_ee_es"
+PRIORITY eval_ee_es 10
+RETRY eval_ee_es 2
+JOB post_ee_es condor/dag/eval_post.sub
+VARS post_ee_es arguments="compact_dr0p2v2_eval dr0p2v2_bcefix_lamold_vloss_v1 cross_pt50_ee_es multitask"
+RETRY post_ee_es 2
+PARENT compact_ee CHILD train_ee_es
+PARENT train_ee_es evalcompact CHILD eval_ee_es
+PARENT eval_ee_es adr CHILD post_ee_es
+JOB train_ee_noes condor/dag/train_multitask_generic.sub
+VARS train_ee_noes arguments="train_multitask_cross_gun.py --detector ee --compact /eos/user/y/yeo/4l/compact_dr0p2v2_pt50/dr0p2v2_ee.h5 --output-dir /eos/user/y/yeo/4l/runs/dr0p2v2_bcefix_lamold_vloss_v1/cross_pt50_ee_noes --track-types Lost,PF,GSF --backbone resnet18 --epochs 50 --no-early-stopping --batch-size 16 --lr 1e-4 --num-workers 8 --flat-pt-mpt --bce-norm wsum --lam-match-old-bce --select-metric val_loss --save-val-epochs --no-es" mem="24 GB" camp="dr0p2v2_bcefix_lamold_vloss_v1"
+RETRY train_ee_noes 2
+JOB eval_ee_noes condor/dag/eval_gun.sub
+VARS eval_ee_noes arguments="compact_dr0p2v2_eval dr0p2v2_bcefix_lamold_vloss_v1 ee 1 cross_pt50_ee_noes"
+PRIORITY eval_ee_noes 10
+RETRY eval_ee_noes 2
+JOB post_ee_noes condor/dag/eval_post.sub
+VARS post_ee_noes arguments="compact_dr0p2v2_eval dr0p2v2_bcefix_lamold_vloss_v1 cross_pt50_ee_noes multitask"
+RETRY post_ee_noes 2
+PARENT compact_ee CHILD train_ee_noes
+PARENT train_ee_noes evalcompact CHILD eval_ee_noes
+PARENT eval_ee_noes adr CHILD post_ee_noes

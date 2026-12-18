@@ -1,0 +1,17 @@
+universe                = vanilla
+executable              = condor/run_eval_adr.sh
+arguments               = $(arguments)
+MY.SendCredential       = True
+should_transfer_files   = YES
+when_to_transfer_output = ON_EXIT
+transfer_input_files    = energy_norm.py, make_dr_report.py, regen_gunheavy_eval_hmass.py, eval_gunheavy.py, multitask_common.py, train_fusion_cross_attention.py, train_resnet_image_classifier.py, track_point_transformer.py, train_point_transformer_track_classifier.py, train_fusion_ensemble.py, build_event_level_weights.py, pipeline, .hmass_cache.json
+transfer_output_files   = ""
+output = condor/logs/eval_post/adr.$(Cluster).0.out
+error  = condor/logs/eval_post/adr.$(Cluster).0.err
+log    = condor/logs/eval_post/adr.$(Cluster).0.log
+request_cpus   = 2
+request_memory = 16 GB
+request_disk   = 8 GB
+max_retries    = 2
++JobFlavour = "workday"
+queue

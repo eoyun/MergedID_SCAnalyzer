@@ -194,6 +194,9 @@ def parse_args():
     p.add_argument("--bce-norm", choices=("mean", "wsum"), default="mean",
                    help="mean = original multitask_loss (BCE = mean(w*l), ~1e-6 with sum-to-1 class weights); "
                         "wsum = weighted mean sum(w*l)/sum(w)")
+    p.add_argument("--lam-match-old-bce", action="store_true",
+                   help="set lam = 1/mean(train weight) so that with --bce-norm wsum the BCE:MAE balance equals "
+                        "the original --bce-norm mean loss (overrides --lam; value logged and stored in args)")
     p.add_argument("--select-metric", choices=("auc", "val_loss"), default="auc",
                    help="best_model.pt = epoch with max val AUC (default, original) or min val selection "
                         "loss (weighted BCE + lam * unweighted MAE(log m) [+ DisCo] over the whole val set)")
@@ -268,6 +271,12 @@ def main():
                   f"{cfac[cnt >= args.mass_flat_min_count].max():.3g}", flush=True)
     for s in ("train", "val", "test"):
         split_manifests[s], _ = rebalance_manifest_class_weights(split_manifests[s])
+    if args.lam_match_old_bce:
+        # old loss (multitask_loss, BCE = mean(w l)) = mean(w) * BCE_wsum + MAE, i.e. (Adam being
+        # invariant to an overall loss scale) the same as BCE_wsum + MAE / mean(w): lam = 1 / mean(w_train)
+        w_tr = np.asarray(split_manifests["train"]["weight"], dtype=np.float64)
+        args.lam = float(len(w_tr) / w_tr.sum())
+        print(f"[lam-match-old-bce] mean train weight {w_tr.mean():.4g} -> lam = {args.lam:.6g}", flush=True)
 
     args.energy_norm_stats = None
     if args.energy_norm == "standardize":   # per-channel mu/sd of log1p(E) from the training split
