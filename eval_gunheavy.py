@@ -282,7 +282,11 @@ def main():
     model = build_model(a.detector, tt, include_es, a, extra_ch).to(device)
     model.load_state_dict(ck["model_state_dict"])
     score, reg, oidx = infer(model, loader, device)
-    m_pred = mc.inv_transform(reg)
+    if cargs.get("target", "log") == "asinh":   # domain-continuation trainer: y = asinh(m / m0)
+        m_pred = float(cargs.get("asinh_m0", 1.0)) * np.sinh(reg)
+    else:                                         # original: y = log m
+        m_pred = mc.inv_transform(reg)
+    print(f"[eval] regression target={cargs.get('target', 'log')}", flush=True)
 
     # per-object truth from the compact, indexed by compact row (object_idx)
     with h5py.File(a.compact, "r") as f:
