@@ -2,9 +2,13 @@
 """Mass regression vs track-pair invariant mass for objects with an additional track.
 
 For every eval object of --sample (default H->AA) with hasAdditionalTrk_{EB,EE} == 1 and >= 2 GSF
-tracks, the invariant mass of the two GSF tracks with the highest ptMode is computed from
-(ptMode, etaMode, phiMode) with the electron mass, and compared with the regression output m_pred
-of the run and with the true m_A.
+tracks, the invariant mass of two GSF tracks is computed from (ptMode, etaMode, phiMode) with the
+electron mass, and compared with the regression output m_pred of the run and with the true m_A.
+Track pair (--pair-select):
+  ptmode  (default) the two GSF tracks with the highest ptMode
+  aaxis   the two GSF tracks closest in dR(etaMode, phiMode) to the gen A direction (A_eta, A_phi)
+          of the A matched to the supercluster (same event, closest to the SC); output names get
+          the suffix _aaxis
 
 Outputs (PNG + EPS) in runs/<campaign>_eval/<run>/inspect_track_mass/:
   mass_dist_by_point      per H->AA mass point: m_pred and m_track distributions (true m_A line)
@@ -31,9 +35,10 @@ ME = 0.000511
 POINTS = [(0.4, "tab:blue"), (1.0, "tab:orange"), (2.0, "tab:green"), (5.0, "tab:red"), (10.0, "tab:purple")]
 
 
-def pair_mass(pt, eta, phi):
-    """Invariant mass of the two highest-pt entries (electron mass)."""
-    o = np.argsort(pt)[::-1][:2]
+def pair_mass(pt, eta, phi, order=None):
+    """Invariant mass of two entries (electron mass): the two highest-pt ones, or the first two of
+    `order` if given."""
+    o = (np.argsort(pt)[::-1] if order is None else np.asarray(order))[:2]
     p1, p2 = pt[o], eta[o]
     px = p1 * np.cos(phi[o]); py = p1 * np.sin(phi[o]); pz = p1 * np.sinh(p2)
     e = np.sqrt(px ** 2 + py ** 2 + pz ** 2 + ME ** 2)
@@ -41,12 +46,19 @@ def pair_mass(pt, eta, phi):
     return float(np.sqrt(max(m2, 0.0)))
 
 
-def track_info(compact, det, rows):
+def _dr(e1, p1, e2, p2):
+    dp = np.abs(p1 - p2)
+    dp = np.where(dp > np.pi, 2 * np.pi - dp, dp)
+    return np.hypot(e1 - e2, dp)
+
+
+def track_info(compact, det, rows, select="ptmode"):
     """For compact rows: (hasAdd, nGSF, m_track); m_track NaN if < 2 GSF tracks."""
     D = det.upper()
     with h5py.File(compact, "r") as f:
         raw = M._str(f["raw_file"][:])[rows]
         oraw = f["object_idx"][:].astype(np.int64)[rows]
+        ev = f["event_idx"][:].astype(np.int64)[rows]
     has = np.zeros(len(rows), np.int8); ng = np.zeros(len(rows), np.int16)
     mt = np.full(len(rows), np.nan)
     files, inv = np.unique(raw, return_inverse=True)
@@ -55,12 +67,24 @@ def track_info(compact, det, rows):
         with h5py.File(path, "r") as r:
             h = r[f"hasAdditionalTrk_{D}"][:]
             P, Ee, F = r[f"{D}_trkGSF_ptMode"], r[f"{D}_trkGSF_etaMode"], r[f"{D}_trkGSF_phiMode"]
+            if select == "aaxis":
+                se, sp = r[f"SC_eta_{D}"][:], r[f"SC_phi_{D}"][:]
+                ae, ap, aev = r["A_eta"][:], r["A_phi"][:], r["A_event_idx"][:].astype(np.int64)
             for i in sel:
                 o = oraw[i]
                 has[i] = h[o]
                 pt = np.asarray(P[o], np.float64); ng[i] = len(pt)
-                if len(pt) >= 2:
-                    mt[i] = pair_mass(pt, np.asarray(Ee[o], np.float64), np.asarray(F[o], np.float64))
+                if len(pt) < 2:
+                    continue
+                et, ph = np.asarray(Ee[o], np.float64), np.asarray(F[o], np.float64)
+                order = None
+                if select == "aaxis":
+                    cand = np.nonzero(aev == ev[i])[0]     # A of this event; take the one closest to the SC
+                    if cand.size == 0:
+                        continue
+                    a = cand[np.argmin(_dr(se[o], sp[o], ae[cand], ap[cand]))]
+                    order = np.argsort(_dr(et, ph, ae[a], ap[a]))
+                mt[i] = pair_mass(pt, et, ph, order)
         if (k + 1) % 300 == 0:
             print(f"  [tracks] {k + 1}/{len(files)} files", flush=True)
     return has, ng, mt
@@ -82,7 +106,9 @@ def main():
     ap.add_argument("--run", default="cross_pt50_ee_es")
     ap.add_argument("--eval-compact-dir", default="compact_dr0p2v2_eval")
     ap.add_argument("--sample", default="haa", choices=("haa", "gun"))
+    ap.add_argument("--pair-select", default="ptmode", choices=("ptmode", "aaxis"))
     a = ap.parse_args()
+    sfx = "" if a.pair_select == "ptmode" else "_" + a.pair_select
     det = "eb" if "_eb" in a.run else "ee"
     comp = f"{M.BASE}/{a.eval_compact_dir}/eval_{det}.h5"
     d = f"{M.BASE}/runs/{a.campaign}_eval/{a.run}"
@@ -91,11 +117,11 @@ def main():
     sid = M._str(z["sample_id"]); pt, am, mp = z["pt"], z["a_mass"], z["m_pred"]
     oidx = M.loader_order(comp)
     rows_eval = np.nonzero(sid == a.sample)[0]
-    cache = os.path.join(out, f"track_mass_{a.sample}.npz")
+    cache = os.path.join(out, f"track_mass_{a.sample}{sfx}.npz")
     if os.path.exists(cache):
         c = np.load(cache); has, ng, mt = c["has"], c["ng"], c["mt"]
     else:
-        has, ng, mt = track_info(comp, det, oidx[rows_eval])
+        has, ng, mt = track_info(comp, det, oidx[rows_eval], a.pair_select)
         np.savez(cache, has=has, ng=ng, mt=mt)
     am_s, mp_s, pt_s = am[rows_eval], mp[rows_eval], pt[rows_eval]
     nom = M.nominal_point(am_s) if a.sample == "haa" else am_s
@@ -120,7 +146,7 @@ def main():
               f"[{r['m_pred_q16_50_84'][0]:.2f},{r['m_pred_q16_50_84'][2]:.2f}] MAE {r['mae_pred']:.2f} | "
               f"m_track median {r['m_track_q16_50_84'][1]:.2f} [{r['m_track_q16_50_84'][0]:.2f},"
               f"{r['m_track_q16_50_84'][2]:.2f}] MAE {r['mae_track']:.2f}", flush=True)
-    with open(os.path.join(out, f"track_mass_summary_{a.sample}.json"), "w") as fh:
+    with open(os.path.join(out, f"track_mass_summary_{a.sample}{sfx}.json"), "w") as fh:
         json.dump(summ, fh, indent=1)
 
     # 1. distributions per mass point
@@ -140,10 +166,12 @@ def main():
             ax.set_xlabel("mass [GeV]"); ax.set_title(f"{lab} $m_A$={m:g} GeV (n={int(s.sum())})", fontsize=12)
             ax.legend(fontsize=9)
         axes[0].set_ylabel("normalised")
-        fig.suptitle(f"{a.campaign}/{a.run}: hasAdditionalTrk=1, nGSF≥2, two highest-ptMode GSF (Mode kinematics)",
+        fig.suptitle(f"{a.campaign}/{a.run}: hasAdditionalTrk=1, nGSF≥2, "
+                     + ("two highest-ptMode GSF" if a.pair_select == "ptmode" else "two GSF closest to gen A axis")
+                     + " (Mode kinematics)",
                      fontsize=12)
         fig.tight_layout(rect=(0, 0, 1, 0.94))
-        save(out, f"mass_dist_by_point{'_log' if logx else ''}_{a.sample}")
+        save(out, f"mass_dist_by_point{'_log' if logx else ''}_{a.sample}{sfx}")
 
     # 2. response vs mass point
     plt.figure(figsize=(8.5, 6))
@@ -156,7 +184,7 @@ def main():
     plt.axhline(1, color="gray", ls="--"); plt.xscale("log"); plt.yscale("log")
     plt.xlabel("true $m_A$ [GeV]"); plt.ylabel("m / true $m_A$"); plt.grid(True, which="both", alpha=0.3)
     plt.legend(title=f"{a.run}, {lab}, hasAdd=1 & nGSF≥2"); cms_label()
-    save(out, f"response_vs_mass_{a.sample}")
+    save(out, f"response_vs_mass_{a.sample}{sfx}")
 
     # 3. 2D
     plt.figure(figsize=(7, 6))
@@ -166,7 +194,7 @@ def main():
     plt.xscale("log"); plt.yscale("log"); plt.colorbar(label="objects")
     plt.xlabel("GSF pair $m_{trk}$ [GeV]"); plt.ylabel("regression $m_{pred}$ [GeV]")
     plt.title(f"{a.run}, {lab}, hasAdd=1 & nGSF≥2", fontsize=11); cms_label()
-    save(out, f"mpred_vs_mtrack_2d_{a.sample}")
+    save(out, f"mpred_vs_mtrack_2d_{a.sample}{sfx}")
     print(f"[done] {out}", flush=True)
 
 
