@@ -9,6 +9,8 @@ Track pair (--pair-select):
   aaxis   the two GSF tracks closest in dR(etaMode, phiMode) to the gen A direction (A_eta, A_phi)
           of the A matched to the supercluster (same event, closest to the SC); output names get
           the suffix _aaxis
+  pairaxis  the GSF pair whose summed momentum direction (eta, phi of the 4-vector sum) is closest
+          in dR to the gen A direction (one pair chosen as a whole; suffix _pairaxis)
 
 Outputs (PNG + EPS) in runs/<campaign>_eval/<run>/inspect_track_mass/:
   mass_dist_by_point      per H->AA mass point: m_pred and m_track distributions (true m_A line)
@@ -52,6 +54,20 @@ def _dr(e1, p1, e2, p2):
     return np.hypot(e1 - e2, dp)
 
 
+def best_pair_axis(pt, eta, phi, a_eta, a_phi):
+    """Indices of the GSF pair whose 4-vector sum points closest to (a_eta, a_phi)."""
+    px = pt * np.cos(phi); py = pt * np.sin(phi); pz = pt * np.sinh(eta)
+    best, bd = None, np.inf
+    for i in range(len(pt)):
+        for j in range(i + 1, len(pt)):
+            sx, sy, sz = px[i] + px[j], py[i] + py[j], pz[i] + pz[j]
+            st = np.hypot(sx, sy)
+            d = _dr(np.arcsinh(sz / max(st, 1e-9)), np.arctan2(sy, sx), a_eta, a_phi)
+            if d < bd:
+                best, bd = (i, j), d
+    return best
+
+
 def track_info(compact, det, rows, select="ptmode"):
     """For compact rows: (hasAdd, nGSF, m_track); m_track NaN if < 2 GSF tracks."""
     D = det.upper()
@@ -67,7 +83,7 @@ def track_info(compact, det, rows, select="ptmode"):
         with h5py.File(path, "r") as r:
             h = r[f"hasAdditionalTrk_{D}"][:]
             P, Ee, F = r[f"{D}_trkGSF_ptMode"], r[f"{D}_trkGSF_etaMode"], r[f"{D}_trkGSF_phiMode"]
-            if select == "aaxis":
+            if select in ("aaxis", "pairaxis"):
                 se, sp = r[f"SC_eta_{D}"][:], r[f"SC_phi_{D}"][:]
                 ae, ap, aev = r["A_eta"][:], r["A_phi"][:], r["A_event_idx"][:].astype(np.int64)
             for i in sel:
@@ -78,12 +94,15 @@ def track_info(compact, det, rows, select="ptmode"):
                     continue
                 et, ph = np.asarray(Ee[o], np.float64), np.asarray(F[o], np.float64)
                 order = None
-                if select == "aaxis":
+                if select in ("aaxis", "pairaxis"):
                     cand = np.nonzero(aev == ev[i])[0]     # A of this event; take the one closest to the SC
                     if cand.size == 0:
                         continue
                     a = cand[np.argmin(_dr(se[o], sp[o], ae[cand], ap[cand]))]
-                    order = np.argsort(_dr(et, ph, ae[a], ap[a]))
+                    if select == "aaxis":
+                        order = np.argsort(_dr(et, ph, ae[a], ap[a]))
+                    else:
+                        order = list(best_pair_axis(pt, et, ph, ae[a], ap[a]))
                 mt[i] = pair_mass(pt, et, ph, order)
         if (k + 1) % 300 == 0:
             print(f"  [tracks] {k + 1}/{len(files)} files", flush=True)
@@ -106,7 +125,7 @@ def main():
     ap.add_argument("--run", default="cross_pt50_ee_es")
     ap.add_argument("--eval-compact-dir", default="compact_dr0p2v2_eval")
     ap.add_argument("--sample", default="haa", choices=("haa", "gun"))
-    ap.add_argument("--pair-select", default="ptmode", choices=("ptmode", "aaxis"))
+    ap.add_argument("--pair-select", default="ptmode", choices=("ptmode", "aaxis", "pairaxis"))
     a = ap.parse_args()
     sfx = "" if a.pair_select == "ptmode" else "_" + a.pair_select
     det = "eb" if "_eb" in a.run else "ee"
@@ -167,7 +186,8 @@ def main():
             ax.legend(fontsize=9)
         axes[0].set_ylabel("normalised")
         fig.suptitle(f"{a.campaign}/{a.run}: hasAdditionalTrk=1, nGSF≥2, "
-                     + ("two highest-ptMode GSF" if a.pair_select == "ptmode" else "two GSF closest to gen A axis")
+                     + {"ptmode": "two highest-ptMode GSF", "aaxis": "two GSF closest to gen A axis",
+                        "pairaxis": "GSF pair with sum closest to gen A axis"}[a.pair_select]
                      + " (Mode kinematics)",
                      fontsize=12)
         fig.tight_layout(rect=(0, 0, 1, 0.94))
